@@ -79,6 +79,13 @@ export interface EquipeData {
     Resultado: number;
   };
   tenant_id?: string;
+  created_at?: string;
+  updated_at?: string;
+  ativa_no_plano?: boolean;
+  bloqueada_por_plano?: boolean;
+  plano_atual_label?: string;
+  limite_equipes_plano?: number;
+  upgrade_url?: string;
 }
 
 export interface CriterioHarmonia {

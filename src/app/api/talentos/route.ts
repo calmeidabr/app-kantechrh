@@ -756,6 +756,61 @@ export async function POST(req: NextRequest) {
       // ignore
     }
 
+    // Enriquecer o talento recém-criado com scores_eixos para exibição imediata no Mapa de Calor de Equipes
+    try {
+      const vr = (calcData?.valores_resumo || {}) as Record<string, unknown>;
+      const perfisArr = Array.isArray(calcData?.perfis_lista)
+        ? calcData.perfis_lista
+        : String(vr.perfil || "")
+            .split(",")
+            .map((s) => s.trim())
+            .filter(Boolean);
+      const catsArr = Array.isArray(calcData?.categorias_lista)
+        ? calcData.categorias_lista
+        : String(vr.categoria || "")
+            .split(",")
+            .map((s) => s.trim())
+            .filter(Boolean);
+      const qualsArr = Array.isArray(calcData?.qualidades_lista)
+        ? calcData.qualidades_lista
+        : String(vr.qualidades || "")
+            .split(",")
+            .map((s) => s.trim())
+            .filter(Boolean);
+
+      const enrichSingle = await callMamEngine<{
+        items?: Array<{
+          id: string;
+          scores_eixos?: Record<string, number>;
+          soft_skills_compativeis?: string[];
+          vertices_triangulo?: [number, number, number];
+        }>;
+      }>("/api/v1/enriquecer-talentos-lote", {
+        talentos: [
+          {
+            id: String(savedMapa?.id || "new"),
+            nome: nomeTrim,
+            data_nascimento: dataNascTrim,
+            kan_nome: mapKanName(calcData?.kan_nome || vr.kan),
+            perfis_lista: perfisArr,
+            categorias_lista: catsArr,
+            qualidades_lista: qualsArr,
+          },
+        ],
+        incluir_vertices: true,
+      });
+
+      const firstItem = enrichSingle.data?.items?.[0];
+      if (firstItem?.scores_eixos) {
+        calcData.scores_eixos = firstItem.scores_eixos;
+      }
+      if (firstItem?.soft_skills_compativeis) {
+        calcData.soft_skills_compativeis = firstItem.soft_skills_compativeis;
+      }
+    } catch {
+      // ignore enrichment error
+    }
+
     return NextResponse.json({
       success: !saveError,
       mamEngineUsed: mamResponse.ok,
@@ -990,6 +1045,57 @@ export async function PUT(req: NextRequest) {
     // Invalidate Diagnóstico Ampliado cache so new values appear immediately
     try {
       invalidateDiagnosticoCache();
+    } catch {
+      // ignore
+    }
+
+    // Enriquecer o talento atualizado com scores_eixos
+    try {
+      const vr = (calcData?.valores_resumo || {}) as Record<string, unknown>;
+      const perfisArr = Array.isArray(calcData?.perfis_lista)
+        ? calcData.perfis_lista
+        : String(vr.perfil || "")
+            .split(",")
+            .map((s) => s.trim())
+            .filter(Boolean);
+      const catsArr = Array.isArray(calcData?.categorias_lista)
+        ? calcData.categorias_lista
+        : String(vr.categoria || "")
+            .split(",")
+            .map((s) => s.trim())
+            .filter(Boolean);
+      const qualsArr = Array.isArray(calcData?.qualidades_lista)
+        ? calcData.qualidades_lista
+        : String(vr.qualidades || "")
+            .split(",")
+            .map((s) => s.trim())
+            .filter(Boolean);
+
+      const enrichSingle = await callMamEngine<{
+        items?: Array<{
+          id: string;
+          scores_eixos?: Record<string, number>;
+          soft_skills_compativeis?: string[];
+        }>;
+      }>("/api/v1/enriquecer-talentos-lote", {
+        talentos: [
+          {
+            id: String(savedMapa?.id || id || "edit"),
+            nome: nomeTrim,
+            data_nascimento: dataNascTrim,
+            kan_nome: mapKanName(calcData?.kan_nome || vr.kan),
+            perfis_lista: perfisArr,
+            categorias_lista: catsArr,
+            qualidades_lista: qualsArr,
+          },
+        ],
+        incluir_vertices: true,
+      });
+
+      const firstItem = enrichSingle.data?.items?.[0];
+      if (firstItem?.scores_eixos) {
+        calcData.scores_eixos = firstItem.scores_eixos;
+      }
     } catch {
       // ignore
     }

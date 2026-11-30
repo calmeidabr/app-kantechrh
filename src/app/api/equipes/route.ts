@@ -63,20 +63,30 @@ export async function GET(req: NextRequest) {
     let query = supabaseAdmin
       .from("equipes")
       .select("id, nome, empresa, departamento, membros, foto_base64, tenant_id, created_at, updated_at")
-      .order("nome", { ascending: true })
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
       .limit(500);
 
-    if (!ctx.isAdminKan && ctx.tenantId) {
-      query = query.eq("tenant_id", ctx.tenantId);
-    } else if (
-      ctx.isAdminKan &&
-      queryTenantId &&
-      queryTenantId !== "all"
-    ) {
-      query = query.eq("tenant_id", queryTenantId);
+    const targetTenantId = !ctx.isAdminKan
+      ? ctx.tenantId
+      : queryTenantId && queryTenantId !== "all"
+      ? queryTenantId
+      : null;
+
+    if (targetTenantId) {
+      query = query.eq("tenant_id", targetTenantId);
     }
 
-    const { data, error } = await query;
+    const [{ data, error }, { data: tenantRow }] = await Promise.all([
+      query,
+      targetTenantId
+        ? supabaseAdmin
+            .from("tenants")
+            .select("tier")
+            .eq("id", targetTenantId)
+            .maybeSingle()
+        : Promise.resolve({ data: null }),
+    ]);
 
     if (error) {
       return NextResponse.json({
@@ -94,9 +104,26 @@ export async function GET(req: NextRequest) {
       });
     }
 
-    const equipes = data.map((row: Record<string, unknown>, idx: number) => {
-      const membros = parseMembros(row.membros);
-      const fotoRaw = row.foto_base64 ? String(row.foto_base64).trim() : "";
+    const planLimits = getPlanLimits(tenantRow?.tier || ctx.tenantTier);
+    const maxEquipesAllowed = ctx.isAdminKan
+      ? 999999
+      : planLimits.maxEquipesMes;
+
+    // Garante ordenação da mais recente (última criada) para a mais antiga
+    const sortedRows = [...data].sort((a, b) => {
+      const tA = a.created_at ? new Date(String(a.created_at)).getTime() : 0;
+      const tB = b.created_at ? new Date(String(b.created_at)).getTime() : 0;
+      if (tB !== tA) return tB - tA;
+      return (Number(b.id) || 0) - (Number(a.id) || 0);
+    });
+
+    const equipes = sortedRows.map((row: Record<string, unknown>, idx: number) => {
+      const isLockedByPlan = !ctx.isAdminKan && idx >= maxEquipesAllowed;
+      const membros = isLockedByPlan ? [] : parseMembros(row.membros);
+      const fotoRaw =
+        !isLockedByPlan && row.foto_base64
+          ? String(row.foto_base64).trim()
+          : "";
       const fotoUrl =
         fotoRaw.length > 20
           ? fotoRaw.startsWith("data:")
@@ -111,8 +138,10 @@ export async function GET(req: NextRequest) {
         departamento: row.departamento ? String(row.departamento) : "Geral",
         foto_url: fotoUrl,
         membros,
-        harmonia: 85 + ((Number(row.id) || idx) % 12),
-        triangulo_status: "Sinergia Complacente",
+        harmonia: isLockedByPlan ? 0 : 85 + ((Number(row.id) || idx) % 12),
+        triangulo_status: isLockedByPlan
+          ? "Bloqueada pelo limite do plano"
+          : "Sinergia Complacente",
         distribuicao: {
           Lider: 28,
           Criativo: 24,
@@ -120,6 +149,13 @@ export async function GET(req: NextRequest) {
           Resultado: 22,
         },
         tenant_id: String(row.tenant_id || "00000000-0000-0000-0000-000000000000"),
+        created_at: row.created_at ? String(row.created_at) : undefined,
+        updated_at: row.updated_at ? String(row.updated_at) : undefined,
+        ativa_no_plano: !isLockedByPlan,
+        bloqueada_por_plano: isLockedByPlan,
+        plano_atual_label: planLimits.label,
+        limite_equipes_plano: maxEquipesAllowed,
+        upgrade_url: UPGRADE_PLAN_URL,
       };
     });
 
@@ -220,29 +256,35 @@ export async function POST(req: NextRequest) {
       if (byName?.id) existingId = Number(byName.id);
     }
 
-    // Se for uma NOVA equipe e o usuário não for adminkan, valida o limite mensal do plano
+    // Se for uma NOVA equipe e o usuário não for adminkan, valida o limite do plano
     if (!existingId && !ctx.isAdminKan) {
       const planLimits = getPlanLimits(tenantRow?.tier || ctx.tenantTier);
       const monthStartIso = getCurrentMonthStartIso();
 
-      const { count: monthCount } = await supabaseAdmin
-        .from("equipes")
-        .select("id", { count: "exact", head: true })
-        .eq("tenant_id", validTenantId)
-        .gte("created_at", monthStartIso);
+      const [{ count: monthCount }, { count: totalCount }] = await Promise.all([
+        supabaseAdmin
+          .from("equipes")
+          .select("id", { count: "exact", head: true })
+          .eq("tenant_id", validTenantId)
+          .gte("created_at", monthStartIso),
+        supabaseAdmin
+          .from("equipes")
+          .select("id", { count: "exact", head: true })
+          .eq("tenant_id", validTenantId),
+      ]);
 
-      const currentCreatedThisMonth = monthCount ?? 0;
-      if (currentCreatedThisMonth >= planLimits.maxEquipesMes) {
+      const currentCount = Math.max(monthCount ?? 0, totalCount ?? 0);
+      if (currentCount >= planLimits.maxEquipesMes) {
         return NextResponse.json(
           {
             success: false,
             limitReached: true,
             resource: "equipes",
             planName: planLimits.label,
-            currentCount: currentCreatedThisMonth,
+            currentCount,
             maxLimit: planLimits.maxEquipesMes,
             upgradeUrl: UPGRADE_PLAN_URL,
-            error: `Limite máximo mensal do Plano ${planLimits.label} atingido (${currentCreatedThisMonth}/${planLimits.maxEquipesMes} equipes criadas neste mês). Você continua com acesso completo à sua base criada. Faça o upgrade de plano se desejar continuar criando novas equipes.`,
+            error: `O Plano ${planLimits.label} permite apenas ${planLimits.maxEquipesMes} equipe(s) ativa(s) (${currentCount}/${planLimits.maxEquipesMes} cadastrada(s)). Você continua com acesso completo à última equipe criada. Faça o upgrade de plano se desejar criar e visualizar mais equipes.`,
           },
           { status: 403 }
         );

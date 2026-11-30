@@ -264,6 +264,8 @@ export function TalentosView({
       let calcPerfis = editingTalento.perfis_lista;
       let calcCats = editingTalento.categorias_lista;
       let calcQuals = editingTalento.qualidades_lista;
+      let calcScoresEixos: Record<string, number> | undefined =
+        editingTalento.scores_eixos;
 
       if (c) {
         calcKanNum = Number(c.kan_numero) || calcKanNum;
@@ -291,6 +293,9 @@ export function TalentosView({
         }
         if (vr.qualidades) {
           calcQuals = String(vr.qualidades).split(",").map((s: string) => s.trim()).filter(Boolean);
+        }
+        if (c.scores_eixos && typeof c.scores_eixos === "object") {
+          calcScoresEixos = c.scores_eixos as Record<string, number>;
         }
       }
 
@@ -327,6 +332,7 @@ export function TalentosView({
                 perfis_lista: calcPerfis.length ? calcPerfis : item.perfis_lista,
                 categorias_lista: calcCats.length ? calcCats : item.categorias_lista,
                 qualidades_lista: calcQuals.length ? calcQuals : item.qualidades_lista,
+                scores_eixos: calcScoresEixos || item.scores_eixos,
               }
             : item
         )
@@ -426,6 +432,7 @@ export function TalentosView({
     let calcPerfis = ["Lider", "Resultado", "Executor"];
     let calcCats = ["Realizador", "Analítico"];
     let calcQuals = ["Execução", "Organização", "Análise"];
+    let calcScoresEixos: Record<string, number> | undefined = undefined;
     let savedRecordId = String(Date.now());
     let dbErrorMsg: string | null = null;
 
@@ -497,6 +504,9 @@ export function TalentosView({
         if (vr.qualidades) {
           calcQuals = String(vr.qualidades).split(",").map((s: string) => s.trim()).filter(Boolean);
         }
+        if (c.scores_eixos && typeof c.scores_eixos === "object") {
+          calcScoresEixos = c.scores_eixos as Record<string, number>;
+        }
       }
     } catch (err: any) {
       dbErrorMsg = err?.message || "Falha de conexão ao salvar";
@@ -529,6 +539,7 @@ export function TalentosView({
                 perfis_lista: calcPerfis.length ? calcPerfis : item.perfis_lista,
                 categorias_lista: calcCats.length ? calcCats : item.categorias_lista,
                 qualidades_lista: calcQuals.length ? calcQuals : item.qualidades_lista,
+                scores_eixos: calcScoresEixos || item.scores_eixos,
               }
             : item
         )
@@ -571,6 +582,7 @@ export function TalentosView({
         ai_diagnosis: [
           `Perfil processado pelo motor comportamental KAN: KAN ${calcKanNome} e vetores comportamentais ${calcPerfis.join(", ")}.`,
         ],
+        scores_eixos: calcScoresEixos,
       };
       setTalentos((prev) => [novo, ...prev]);
       setUltimosConsultados((prev) => [novo.nome, ...prev].slice(0, 6));

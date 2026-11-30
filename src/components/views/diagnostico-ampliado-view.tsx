@@ -1098,7 +1098,10 @@ export function DiagnosticoAmpliadoView({
               })
               .map((eq) => (
               <option key={eq.id} value={eq.nome}>
-                {eq.nome} ({eq.membros.length} membros)
+                {eq.nome}{" "}
+                {eq.bloqueada_por_plano
+                  ? `(Bloqueada no Plano ${eq.plano_atual_label || "FREE"})`
+                  : `(${eq.membros.length} membros)`}
               </option>
             ))}
           </select>
@@ -1190,6 +1193,34 @@ export function DiagnosticoAmpliadoView({
           MODO 1: DIAGNÓSTICO COMPARATIVO DE EQUIPE
          ===================================================================== */}
       {equipeSelNome !== "Nenhuma equipe selecionada" && selectedEquipeObj ? (
+        selectedEquipeObj.bloqueada_por_plano ? (
+          <div className="rounded-2xl border-2 border-[#ea580c] bg-orange-50/90 dark:bg-orange-950/30 p-6 shadow-md space-y-3">
+            <div className="inline-flex items-center gap-1.5 rounded-full bg-[#ea580c] px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-white">
+              Equipe Bloqueada • Plano {selectedEquipeObj.plano_atual_label || "FREE"}
+            </div>
+            <h3 className="text-base font-extrabold text-slate-900 dark:text-white">
+              O Plano {selectedEquipeObj.plano_atual_label || "FREE"} permite apenas{" "}
+              {selectedEquipeObj.limite_equipes_plano || 1} equipe ativa
+            </h3>
+            <p className="text-xs leading-relaxed text-slate-700 dark:text-slate-300">
+              Mantivemos ativa somente a <strong>última equipe criada</strong> (onde os dados e o mapa de calor estão liberados). Os dados da equipe{" "}
+              <strong>{selectedEquipeObj.nome}</strong> estão ocultos no plano atual. Faça o upgrade para visualizar todas as equipes.
+            </p>
+            <div className="pt-1">
+              <a
+                href={
+                  selectedEquipeObj.upgrade_url ||
+                  "https://www.kantechrh.com.br/#pricing"
+                }
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#ea580c] hover:bg-[#ea580c]/90 px-4 py-2.5 text-xs font-bold text-white shadow-sm transition-all"
+              >
+                Fazer Upgrade de Plano
+              </a>
+            </div>
+          </div>
+        ) : (
         <div className="space-y-6">
           <div className="flex items-center justify-between">
             <h3 className="flex items-center gap-2 text-lg font-bold text-slate-900 dark:text-white">
@@ -1678,6 +1709,7 @@ export function DiagnosticoAmpliadoView({
             </Card>
           </div>
         </div>
+        )
       ) : (
         /* =====================================================================
            MODO 2: DIAGNÓSTICO INDIVIDUAL DO TALENTO (IDÊNTICO AO APP.MUNDOKAN)

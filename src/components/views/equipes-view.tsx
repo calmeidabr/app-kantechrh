@@ -76,7 +76,82 @@ const HEATMAP_PALETTES: Record<
 };
 
 function calcularScoresEixos(t: TalentoProfile): Record<string, number> {
-  return t.scores_eixos || {};
+  if (
+    t.scores_eixos &&
+    Object.values(t.scores_eixos).some((val) => Number(val) > 0)
+  ) {
+    return t.scores_eixos;
+  }
+
+  // Fallback determinístico imediato caso o talento tenha acabado de ser criado na sessão sem refresh
+  const perfis = (t.perfis_lista || []).map((p) => p.toLowerCase());
+  const cats = (t.categorias_lista || []).map((c) => c.toLowerCase());
+  const quals = (t.qualidades_lista || []).map((q) => q.toLowerCase());
+  const kan = (t.kan_nome || "Finalidade").toLowerCase();
+  const seed =
+    (t.nome || "")
+      .split("")
+      .reduce((acc, ch, i) => acc + ch.charCodeAt(0) * (i + 1), 0) +
+    (Number(t.estrutural) || 3) * 37 +
+    (Number(t.direcionamento) || 5) * 23;
+
+  const has = (arr: string[], term: string) =>
+    arr.some((item) => item.includes(term));
+
+  return {
+    Liderança:
+      210 +
+      (has(perfis, "lider") ? 280 : 0) +
+      (has(cats, "vision") || has(cats, "realiz") ? 130 : 0) +
+      (seed % 90),
+    Relacionamento:
+      190 +
+      (has(perfis, "comunic") || has(perfis, "influenc") ? 240 : 0) +
+      (has(quals, "relacion") || has(cats, "diplom") || has(cats, "harmon")
+        ? 150
+        : 0) +
+      ((seed >> 2) % 95),
+    Criação:
+      170 +
+      (kan.includes("cria") ? 220 : 0) +
+      (has(perfis, "criativ") || has(cats, "inov") ? 230 : 0) +
+      ((seed >> 3) % 85),
+    Organização:
+      220 +
+      (has(perfis, "executor") ? 210 : 0) +
+      (has(cats, "organiz") || has(quals, "execu") ? 160 : 0) +
+      ((seed >> 4) % 90),
+    Flexibilidade:
+      200 +
+      (kan.includes("mov") ? 230 : 0) +
+      (has(cats, "versat") ? 210 : 0) +
+      ((seed >> 5) % 95),
+    Comunicação:
+      230 +
+      (has(perfis, "comunic") || has(perfis, "vended") || has(perfis, "influenc")
+        ? 290
+        : 0) +
+      (has(cats, "comunic") || has(cats, "magnet") ? 150 : 0) +
+      ((seed >> 6) % 90),
+    Análise:
+      220 +
+      (has(cats, "analit") || has(cats, "conhec") ? 280 : 0) +
+      (has(quals, "analis") ? 160 : 0) +
+      ((seed >> 7) % 95),
+    Resultado:
+      230 +
+      (kan.includes("final") ? 190 : 0) +
+      (has(perfis, "result") || has(perfis, "executor") ? 250 : 0) +
+      (has(cats, "realiz") ? 120 : 0) +
+      ((seed >> 8) % 90),
+    Empatia:
+      180 +
+      (has(cats, "empat") || has(cats, "harmon") || has(cats, "diplom")
+        ? 250
+        : 0) +
+      (has(quals, "coletiv") || has(quals, "relacion") ? 150 : 0) +
+      ((seed >> 9) % 90),
+  };
 }
 
 function getHeatmapCellStyle(
@@ -228,7 +303,22 @@ export function EquipesView({
   });
 
   useEffect(() => {
-    if (!initialOpenEquipe) return;
+    if (!initialOpenEquipe) {
+      if (
+        (!openTrianglesId ||
+          !equipes.some(
+            (e) => e.id === openTrianglesId && !e.bloqueada_por_plano
+          )) &&
+        equipes.length > 0
+      ) {
+        const firstActive =
+          equipes.find((e) => !e.bloqueada_por_plano) || equipes[0];
+        if (firstActive && !firstActive.bloqueada_por_plano) {
+          setOpenTrianglesId(firstActive.id);
+        }
+      }
+      return;
+    }
     const directMatch = equipes.find(
       (e) => normText(e.nome) === normText(initialOpenEquipe)
     );
@@ -996,13 +1086,17 @@ export function EquipesView({
                 ) * visibleEquipesCount
               )
           ).map((eq, eqIdx) => {
-            const isEditOpen = openEditId === eq.id;
+            const isLockedByPlan = Boolean(eq.bloqueada_por_plano);
+            const isEditOpen = !isLockedByPlan && openEditId === eq.id;
             const isTriOpen =
-              openTrianglesId === eq.id ||
-              (Boolean(queryEq) &&
-                eqIdx === 0 &&
-                !equipesFiltradas.some((e) => e.id === openTrianglesId));
-            const liderObj = eq.membros.find((m) => m.lider);
+              !isLockedByPlan &&
+              (openTrianglesId === eq.id ||
+                (Boolean(queryEq) &&
+                  eqIdx === 0 &&
+                  !equipesFiltradas.some((e) => e.id === openTrianglesId)));
+            const liderObj = isLockedByPlan
+              ? undefined
+              : eq.membros.find((m) => m.lider);
 
             // Prepare members for KanTrianglesSvg
             const triangleMembersInput = eq.membros
@@ -1079,60 +1173,115 @@ export function EquipesView({
                         <h3 className="text-base font-bold text-slate-900 dark:text-white">
                           {eq.nome}
                         </h3>
-                        <Badge variant="success">
-                          Harmonia: {eq.harmonia}%
-                        </Badge>
-                        {liderObj && (
+                        {isLockedByPlan ? (
                           <Badge variant="orange">
-                            <Crown className="h-3 w-3" />
-                            Líder: {liderObj.nome.split(" ")[0]}
+                            Bloqueada no Plano {eq.plano_atual_label || "FREE"}
                           </Badge>
+                        ) : (
+                          <>
+                            <Badge variant="success">
+                              Harmonia: {eq.harmonia}%
+                            </Badge>
+                            {liderObj && (
+                              <Badge variant="orange">
+                                <Crown className="h-3 w-3" />
+                                Líder: {liderObj.nome.split(" ")[0]}
+                              </Badge>
+                            )}
+                          </>
                         )}
                       </div>
-                      <p className="text-xs text-slate-500 mt-0.5">
-                        <span className="font-semibold text-slate-700 dark:text-slate-300">
-                          {eq.membros.length} integrantes
-                        </span>{" "}
-                        • Empresa: {eq.empresa} • Depto: {eq.departamento}
-                      </p>
+                      {isLockedByPlan ? (
+                        <p className="text-xs text-amber-700 dark:text-amber-300 mt-0.5 font-medium">
+                          Dados ocultos • O Plano {eq.plano_atual_label || "FREE"} permite apenas{" "}
+                          {eq.limite_equipes_plano || 1} equipe ativa (mantida ativa a última equipe criada).
+                        </p>
+                      ) : (
+                        <p className="text-xs text-slate-500 mt-0.5">
+                          <span className="font-semibold text-slate-700 dark:text-slate-300">
+                            {eq.membros.length} integrantes
+                          </span>{" "}
+                          • Empresa: {eq.empresa} • Depto: {eq.departamento}
+                        </p>
+                      )}
                     </div>
                   </div>
 
-                  {/* Action Buttons (Editar, Triângulos, Excluir) */}
+                  {/* Action Buttons (Editar, Triângulos, Excluir) ou Botão de Upgrade se bloqueada */}
                   <div className="flex flex-wrap items-center gap-2">
-                    <Button
-                      variant={isEditOpen ? "default" : "outline"}
-                      size="sm"
-                      onClick={() =>
-                        setOpenEditId(isEditOpen ? null : eq.id)
-                      }
-                    >
-                      <Pencil className="h-3.5 w-3.5" />
-                      {isEditOpen ? "Ocultar Integrantes" : "Editar Integrantes"}
-                    </Button>
+                    {isLockedByPlan ? (
+                      <a
+                        href={
+                          eq.upgrade_url ||
+                          "https://www.kantechrh.com.br/#pricing"
+                        }
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#ea580c] hover:bg-[#ea580c]/90 px-4 py-2 text-xs font-bold text-white shadow-sm transition-all"
+                      >
+                        Fazer Upgrade de Plano
+                      </a>
+                    ) : (
+                      <>
+                        <Button
+                          variant={isEditOpen ? "default" : "outline"}
+                          size="sm"
+                          onClick={() =>
+                            setOpenEditId(isEditOpen ? null : eq.id)
+                          }
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                          {isEditOpen
+                            ? "Ocultar Integrantes"
+                            : "Editar Integrantes"}
+                        </Button>
 
-                    <Button
-                      variant={isTriOpen ? "orange" : "outline"}
-                      size="sm"
-                      onClick={() =>
-                        setOpenTrianglesId(isTriOpen ? null : eq.id)
-                      }
-                    >
-                      <Triangle className="h-3.5 w-3.5" />
-                      {isTriOpen ? "Ocultar Detalhes" : "Ver Detalhes"}
-                    </Button>
+                        <Button
+                          variant={isTriOpen ? "orange" : "outline"}
+                          size="sm"
+                          onClick={() =>
+                            setOpenTrianglesId(isTriOpen ? null : eq.id)
+                          }
+                        >
+                          <Triangle className="h-3.5 w-3.5" />
+                          {isTriOpen ? "Ocultar Detalhes" : "Ver Detalhes"}
+                        </Button>
 
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      onClick={() => handleDeleteEquipe(eq.id, eq.nome)}
-                      className="text-slate-400 hover:text-red-600"
-                      title="Excluir Equipe"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          onClick={() => handleDeleteEquipe(eq.id, eq.nome)}
+                          className="text-slate-400 hover:text-red-600"
+                          title="Excluir Equipe"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      </>
+                    )}
                   </div>
                 </div>
+
+                {isLockedByPlan && (
+                  <div className="border-t border-amber-500/30 bg-amber-50/70 dark:bg-amber-950/25 px-5 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                    <div className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
+                      <strong>Limite do Plano {eq.plano_atual_label || "FREE"}:</strong>{" "}
+                      Este plano permite somente{" "}
+                      <strong>{eq.limite_equipes_plano || 1} equipe</strong> ativa.
+                      Mantivemos ativa apenas a <strong>última equipe criada</strong> (com mapa de calor e análise de harmonia liberados). Para visualizar os dados e o mapa de calor das demais equipes cadastradas, faça o upgrade do seu plano.
+                    </div>
+                    <a
+                      href={
+                        eq.upgrade_url ||
+                        "https://www.kantechrh.com.br/#pricing"
+                      }
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="shrink-0 inline-flex items-center justify-center rounded-lg border border-[#ea580c] bg-white dark:bg-slate-900 px-3.5 py-2 text-xs font-bold text-[#ea580c] hover:bg-[#ea580c] hover:text-white transition-colors"
+                    >
+                      Ver Planos e Fazer Upgrade →
+                    </a>
+                  </div>
+                )}
 
                 {/* ===========================================================
                     DRAWER 1: EDITAR INTEGRANTES & DEFINIR LÍDER (COROA 👑)
@@ -1833,7 +1982,7 @@ export function EquipesView({
                                               }}
                                               className="group relative flex h-[28px] sm:h-[38px] w-full cursor-pointer items-center justify-center rounded-[7px] sm:rounded-[12px] text-[8px] sm:text-[10px] font-bold transition-all duration-200 hover:scale-[1.04] hover:shadow-sm"
                                             >
-                                              <span className="transition-opacity duration-150 opacity-0 group-hover:opacity-100">
+                                              <span className="transition-opacity duration-150 opacity-95 group-hover:opacity-100">
                                                 {style.label}
                                               </span>
                                             </div>
