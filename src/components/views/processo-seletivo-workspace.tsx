@@ -520,10 +520,13 @@ export function ProcessoSeletivoView({
         };
       })
       .sort((a, b) => {
-        const penA = a.harmonia.temSobreposicaoMesmoKan ? 0 : 1;
-        const penB = b.harmonia.temSobreposicaoMesmoKan ? 0 : 1;
-        if (penA !== penB) return penB - penA;
-        return b.harmonia.totalPts - a.harmonia.totalPts;
+        if (b.harmonia.totalPts !== a.harmonia.totalPts) {
+          return b.harmonia.totalPts - a.harmonia.totalPts;
+        }
+        if (b.rankingPts !== a.rankingPts) {
+          return b.rankingPts - a.rankingPts;
+        }
+        return a.talento.nome.localeCompare(b.talento.nome);
       });
   }, [shortlistTalentos, shortlistHarmoniaMap, matchResultsMap, loadingHarmonia]);
 
@@ -533,15 +536,12 @@ export function ProcessoSeletivoView({
       : 0;
   const candAtualItem = shortlistOrdenada[safeHarmoniaIdx] || null;
   const melhorHarmoniaId =
-    shortlistOrdenada[0] && !shortlistOrdenada[0].harmonia.temSobreposicaoMesmoKan
+    shortlistOrdenada[0] && shortlistOrdenada[0].harmonia.totalPts > 0
       ? shortlistOrdenada[0].talento.id
       : null;
 
   // Indica se há Equipe ou Departamento com integrantes associado para compor o Shortlist Final
-  const temGrupoAssociado = Boolean(
-    (vagaAtiva?.equipe_associada || vagaAtiva?.departamento) &&
-      alvoMembrosAtuais.length > 0
-  );
+  const temGrupoAssociado = alvoMembrosAtuais.length > 0;
 
   // Shortlist Final consolidada: maiores pontuadores no Ranking + Harmonia de Equipe/Departamento (quando houver)
   const shortlistFinalOrdenada = useMemo(() => {
@@ -581,15 +581,16 @@ export function ProcessoSeletivoView({
         };
       })
       .sort((a, b) => {
-        if (temGrupoAssociado) {
-          const penA = a.harmonia.temSobreposicaoMesmoKan ? 0 : 1;
-          const penB = b.harmonia.temSobreposicaoMesmoKan ? 0 : 1;
-          if (penA !== penB) return penB - penA;
-        }
         if (b.totalCombinadoPts !== a.totalCombinadoPts) {
           return b.totalCombinadoPts - a.totalCombinadoPts;
         }
-        return b.rankingPts - a.rankingPts;
+        if (b.rankingPts !== a.rankingPts) {
+          return b.rankingPts - a.rankingPts;
+        }
+        if (b.harmoniaPts !== a.harmoniaPts) {
+          return b.harmoniaPts - a.harmoniaPts;
+        }
+        return a.talento.nome.localeCompare(b.talento.nome);
       });
   }, [
     shortlistFinalCandidatosBase,
@@ -602,18 +603,20 @@ export function ProcessoSeletivoView({
 
   const melhorRankingFinalId = useMemo(() => {
     if (shortlistFinalOrdenada.length === 0) return null;
-    const sorted = [...shortlistFinalOrdenada].sort(
-      (a, b) => b.rankingPts - a.rankingPts
-    );
+    const sorted = [...shortlistFinalOrdenada].sort((a, b) => {
+      if (b.rankingPts !== a.rankingPts) return b.rankingPts - a.rankingPts;
+      return b.totalCombinadoPts - a.totalCombinadoPts;
+    });
     return sorted[0]?.rankingPts > 0 ? sorted[0].talento.id : null;
   }, [shortlistFinalOrdenada]);
 
   const melhorHarmoniaFinalId = useMemo(() => {
     if (!temGrupoAssociado || shortlistFinalOrdenada.length === 0) return null;
-    const valid = shortlistFinalOrdenada.filter(
-      (i) => !i.harmonia.temSobreposicaoMesmoKan && i.harmoniaPts > 0
-    );
-    const sorted = [...valid].sort((a, b) => b.harmoniaPts - a.harmoniaPts);
+    const valid = shortlistFinalOrdenada.filter((i) => i.harmoniaPts > 0);
+    const sorted = [...valid].sort((a, b) => {
+      if (b.harmoniaPts !== a.harmoniaPts) return b.harmoniaPts - a.harmoniaPts;
+      return b.totalCombinadoPts - a.totalCombinadoPts;
+    });
     return sorted[0]?.talento.id || null;
   }, [shortlistFinalOrdenada, temGrupoAssociado]);
 
