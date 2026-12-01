@@ -358,10 +358,78 @@ export function EquipesView({
     }
   }, [initialOpenEquipe, equipes]);
 
-  // Estados do Mapa de Calor (Paleta e Exibição de Pontos)
+  // Estados do Mapa de Calor (Paleta e Exibição de Pontos) e Diagnóstico Ampliado da Equipe
   const [heatmapPalette, setHeatmapPalette] = useState<HeatmapPalette>("emerald");
   const [showHeatmapValues, setShowHeatmapValues] = useState(false);
   const [revealedAverageRows, setRevealedAverageRows] = useState<Record<string, boolean>>({});
+  const [diagEquipeMap, setDiagEquipeMap] = useState<
+    Record<
+      string,
+      {
+        perfil_predominante?: string;
+        resumo?: string;
+        forcas?: string;
+        contexto?: string;
+        risco_prior?: string;
+        desc_risco?: string;
+        kan_nome?: string;
+        kan_desc?: string;
+        score_eixos?: Record<string, number>;
+      }
+    >
+  >({});
+
+  const getDiagForMember = (nome: string) => {
+    if (!nome) return undefined;
+    return (
+      diagEquipeMap[nome] ||
+      diagEquipeMap[nome.trim()] ||
+      diagEquipeMap[normText(nome)]
+    );
+  };
+
+  useEffect(() => {
+    // Carrega o Diagnóstico Ampliado das tabelas oficiais do Supabase para os membros da equipe aberta
+    const activeEq =
+      equipes.find((e) => e.id === openTrianglesId && !e.bloqueada_por_plano) ||
+      equipes.find((e) => !e.bloqueada_por_plano);
+    if (!activeEq || !Array.isArray(activeEq.membros) || activeEq.membros.length === 0) {
+      return;
+    }
+
+    const nomesFaltantes = activeEq.membros
+      .map((m) => m.nome?.trim())
+      .filter((n): n is string => Boolean(n && !getDiagForMember(n)));
+
+    if (nomesFaltantes.length === 0) return;
+
+    let cancelled = false;
+    fetch(
+      `/api/diagnostico-ampliado?nomes=${encodeURIComponent(
+        nomesFaltantes.join("||")
+      )}`
+    )
+      .then((r) => r.json())
+      .then((data) => {
+        if (cancelled || !data?.diagnosticos) return;
+        setDiagEquipeMap((prev) => {
+          const next = { ...prev };
+          Object.entries(data.diagnosticos).forEach(([k, val]) => {
+            const typedVal = val as Record<string, unknown>;
+            next[k] = typedVal as any;
+            next[k.trim()] = typedVal as any;
+            next[normText(k)] = typedVal as any;
+          });
+          return next;
+        });
+      })
+      .catch(() => {});
+
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openTrianglesId, equipes]);
   const [hoveredCell, setHoveredCell] = useState<{
     membro: string;
     cargo: string;
@@ -1581,58 +1649,87 @@ export function EquipesView({
                                         </span>
                                       </div>
 
-                                      {/* Atributos Comportamentais */}
-                                      <div className="mt-3 space-y-2.5">
-                                        <div>
-                                          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 block">
-                                            Perfil Predominante
-                                          </span>
-                                          <span className="font-bold text-slate-900 dark:text-slate-100 text-xs leading-snug block">
-                                            {m.perfis_lista.join(", ")} • {m.categorias_lista.join(", ")}
-                                          </span>
-                                        </div>
+                                      {/* Atributos Comportamentais (Mesmas Tabelas do Diagnóstico Ampliado) */}
+                                      {(() => {
+                                        const d = getDiagForMember(m.nome);
+                                        return (
+                                          <>
+                                            <div className="mt-3 space-y-2.5">
+                                              <div>
+                                                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 block">
+                                                  Perfil Predominante
+                                                </span>
+                                                <span className="font-bold text-slate-900 dark:text-slate-100 text-xs leading-snug block">
+                                                  {d?.perfil_predominante ||
+                                                    m.perfil_dominante ||
+                                                    `${m.perfis_lista.join(", ")} • ${m.categorias_lista.join(", ")}`}
+                                                </span>
+                                                {d?.resumo && (
+                                                  <span className="mt-0.5 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400 block">
+                                                    {d.resumo}
+                                                  </span>
+                                                )}
+                                              </div>
 
-                                        <div>
-                                          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 block">
-                                            Forças Centrais
-                                          </span>
-                                          <span className="text-slate-700 dark:text-slate-300 text-[11px] leading-relaxed block">
-                                            {getIndicador(m, "Fortaleza") ||
-                                              getIndicador(m, "Força") ||
-                                              "Liderança, execução estruturada e visão analítica"}
-                                          </span>
-                                        </div>
+                                              <div>
+                                                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 block">
+                                                  Forças Centrais
+                                                </span>
+                                                <span className="text-slate-700 dark:text-slate-300 text-[11px] font-semibold leading-relaxed block">
+                                                  {d?.forcas ||
+                                                    getIndicador(m, "Fortaleza") ||
+                                                    getIndicador(m, "Força") ||
+                                                    "Liderança, execução estruturada e visão analítica"}
+                                                </span>
+                                              </div>
 
-                                        <div>
-                                          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 block">
-                                            Contexto de Maior Aderência
-                                          </span>
-                                          <span className="text-slate-700 dark:text-slate-300 text-[11px] block">
-                                            {m.qualidades_lista.slice(0, 3).join(", ")}
-                                          </span>
-                                        </div>
+                                              <div>
+                                                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 block">
+                                                  Contexto de Maior Aderência
+                                                </span>
+                                                <span className="text-slate-700 dark:text-slate-300 text-[11px] font-semibold block">
+                                                  {d?.contexto ||
+                                                    m.qualidades_lista.slice(0, 3).join(", ")}
+                                                </span>
+                                              </div>
 
-                                        <div>
-                                          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 block">
-                                            Risco Prioritário
-                                          </span>
-                                          <span className="text-slate-700 dark:text-slate-300 text-[11px] leading-relaxed block">
-                                            {getIndicador(m, "Risco") ||
-                                              getIndicador(m, "Ponto") ||
-                                              "Excesso de autocobrança em prazos críticos"}
-                                          </span>
-                                        </div>
-                                      </div>
-                                    </div>
+                                              <div>
+                                                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 block">
+                                                  Risco Prioritário
+                                                </span>
+                                                <span className="text-slate-800 dark:text-slate-100 text-[11px] font-bold leading-relaxed block">
+                                                  {d?.risco_prior ||
+                                                    getIndicador(m, "Risco") ||
+                                                    getIndicador(m, "Ponto") ||
+                                                    "Excesso de autocobrança em prazos críticos"}
+                                                </span>
+                                                {d?.desc_risco && (
+                                                  <span className="mt-0.5 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400 block">
+                                                    {d.desc_risco}
+                                                  </span>
+                                                )}
+                                              </div>
+                                            </div>
 
-                                    {/* Footer do Card com o KAN */}
-                                    <div className="mt-3 pt-2.5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
-                                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                                        Elemento KAN:
-                                      </span>
-                                      <span className="text-xs font-black tracking-tight text-[#f97316]">
-                                        {m.kan_nome.toUpperCase()}
-                                      </span>
+                                            {/* Footer do Card com o KAN */}
+                                            <div className="mt-3 pt-2.5 border-t border-slate-100 dark:border-slate-800">
+                                              <div className="flex items-center justify-between">
+                                                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                                                  Elemento KAN:
+                                                </span>
+                                                <span className="text-xs font-black tracking-tight text-[#f97316]">
+                                                  {(d?.kan_nome || m.kan_nome).toUpperCase()}
+                                                </span>
+                                              </div>
+                                              {d?.kan_desc && (
+                                                <p className="mt-1 text-[10px] leading-relaxed text-slate-500 dark:text-slate-400">
+                                                  {d.kan_desc}
+                                                </p>
+                                              )}
+                                            </div>
+                                          </>
+                                        );
+                                      })()}
                                     </div>
                                   </div>
                                 );
@@ -1712,40 +1809,92 @@ export function EquipesView({
                                 {[
                                   {
                                     label: "Perfil Predominante",
-                                    render: (m: TalentoProfile) =>
-                                      `${m.perfis_lista.join(", ")} • ${m.categorias_lista.join(", ")}`,
+                                    render: (m: TalentoProfile) => {
+                                      const d = getDiagForMember(m.nome);
+                                      return (
+                                        <div>
+                                          <div className="text-base font-bold tracking-tight text-slate-900 dark:text-white">
+                                            {d?.perfil_predominante ||
+                                              m.perfil_dominante ||
+                                              `${m.perfis_lista.join(", ")} • ${m.categorias_lista.join(", ")}`}
+                                          </div>
+                                          {d?.resumo && (
+                                            <div className="mt-1 text-xs font-normal leading-relaxed text-slate-500 dark:text-slate-400">
+                                              {d.resumo}
+                                            </div>
+                                          )}
+                                        </div>
+                                      );
+                                    },
                                     isPrimary: true,
                                     isKan: false,
                                   },
                                   {
                                     label: "Forças Centrais",
-                                    render: (m: TalentoProfile) =>
-                                      getIndicador(m, "Fortaleza") ||
-                                      getIndicador(m, "Força") ||
-                                      "Liderança, execução estruturada e visão analítica",
+                                    render: (m: TalentoProfile) => {
+                                      const d = getDiagForMember(m.nome);
+                                      return (
+                                        d?.forcas ||
+                                        getIndicador(m, "Fortaleza") ||
+                                        getIndicador(m, "Força") ||
+                                        "Liderança, execução estruturada e visão analítica"
+                                      );
+                                    },
                                     isPrimary: false,
                                     isKan: false,
                                   },
                                   {
                                     label: "Contexto de Maior Aderência",
-                                    render: (m: TalentoProfile) =>
-                                      m.qualidades_lista.slice(0, 3).join(", "),
+                                    render: (m: TalentoProfile) => {
+                                      const d = getDiagForMember(m.nome);
+                                      return (
+                                        d?.contexto ||
+                                        m.qualidades_lista.slice(0, 3).join(", ")
+                                      );
+                                    },
                                     isPrimary: false,
                                     isKan: false,
                                   },
                                   {
                                     label: "Risco Prioritário",
-                                    render: (m: TalentoProfile) =>
-                                      getIndicador(m, "Risco") ||
-                                      getIndicador(m, "Ponto") ||
-                                      "Excesso de autocobrança em prazos críticos",
+                                    render: (m: TalentoProfile) => {
+                                      const d = getDiagForMember(m.nome);
+                                      return (
+                                        <div>
+                                          <div className="text-xs font-bold leading-relaxed text-slate-800 dark:text-slate-100">
+                                            {d?.risco_prior ||
+                                              getIndicador(m, "Risco") ||
+                                              getIndicador(m, "Ponto") ||
+                                              "Excesso de autocobrança em prazos críticos"}
+                                          </div>
+                                          {d?.desc_risco && (
+                                            <div className="mt-1 text-xs font-normal leading-relaxed text-slate-600 dark:text-slate-300">
+                                              {d.desc_risco}
+                                            </div>
+                                          )}
+                                        </div>
+                                      );
+                                    },
                                     isPrimary: false,
                                     isKan: false,
                                   },
                                   {
                                     label: "KAN",
-                                    render: (m: TalentoProfile) =>
-                                      m.kan_nome.toUpperCase(),
+                                    render: (m: TalentoProfile) => {
+                                      const d = getDiagForMember(m.nome);
+                                      return (
+                                        <div>
+                                          <div className="text-base font-bold tracking-tight text-[#f97316]">
+                                            {(d?.kan_nome || m.kan_nome).toUpperCase()}
+                                          </div>
+                                          {d?.kan_desc && (
+                                            <div className="mt-1 text-xs font-normal leading-relaxed text-slate-600 dark:text-slate-300">
+                                              {d.kan_desc}
+                                            </div>
+                                          )}
+                                        </div>
+                                      );
+                                    },
                                     isPrimary: false,
                                     isKan: true,
                                   },

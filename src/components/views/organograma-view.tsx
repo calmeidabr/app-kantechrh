@@ -644,6 +644,67 @@ export function OrganogramaView({
     };
   }, [filteredColaboradores]);
 
+  const [diagDeptMap, setDiagDeptMap] = useState<
+    Record<
+      string,
+      {
+        perfil_predominante?: string;
+        resumo?: string;
+        forcas?: string;
+        contexto?: string;
+        risco_prior?: string;
+        desc_risco?: string;
+        kan_nome?: string;
+        kan_desc?: string;
+        score_eixos?: Record<string, number>;
+      }
+    >
+  >({});
+
+  const getDiagForDeptMember = (nome: string) => {
+    if (!nome) return undefined;
+    return (
+      diagDeptMap[nome] ||
+      diagDeptMap[nome.trim()] ||
+      diagDeptMap[normText(nome)]
+    );
+  };
+
+  useEffect(() => {
+    if (filteredColaboradores.length === 0) return;
+    const nomesFaltantes = filteredColaboradores
+      .map((t) => t.nome?.trim())
+      .filter((n): n is string => Boolean(n && !getDiagForDeptMember(n)));
+    if (nomesFaltantes.length === 0) return;
+
+    let cancelled = false;
+    fetch(
+      `/api/diagnostico-ampliado?nomes=${encodeURIComponent(
+        nomesFaltantes.join("||")
+      )}`
+    )
+      .then((r) => r.json())
+      .then((data) => {
+        if (cancelled || !data?.diagnosticos) return;
+        setDiagDeptMap((prev) => {
+          const next = { ...prev };
+          Object.entries(data.diagnosticos).forEach(([k, val]) => {
+            const typedVal = val as Record<string, unknown>;
+            next[k] = typedVal as any;
+            next[k.trim()] = typedVal as any;
+            next[normText(k)] = typedVal as any;
+          });
+          return next;
+        });
+      })
+      .catch(() => {});
+
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filteredColaboradores]);
+
   const handleAddEmpresa = async () => {
     if (!novaEmpresaNome.trim()) return;
     const nova: EmpresaRecord = {
@@ -2538,52 +2599,72 @@ export function OrganogramaView({
                                         KAN {t.kan_nome}
                                       </Badge>
                                     </div>
-                                    <div className="mt-2.5 space-y-2 text-[11px]">
-                                      <div>
-                                        <span className="font-bold text-slate-500">
-                                          Perfil Predominante:
-                                        </span>{" "}
-                                        <span className="font-semibold text-slate-900 dark:text-white">
-                                          {t.perfis_lista.slice(0, 2).join(", ")}
-                                        </span>
-                                      </div>
-                                      <div>
-                                        <span className="font-bold text-slate-500">
-                                          Forças Centrais:
-                                        </span>{" "}
-                                        <span className="text-slate-700 dark:text-slate-300">
-                                          {getIndicador(
-                                            t,
-                                            "Forças Centrais",
-                                            "Articulação, energia e foco em resultados"
-                                          )}
-                                        </span>
-                                      </div>
-                                      <div>
-                                        <span className="font-bold text-slate-500">
-                                          Contexto de Maior Aderência:
-                                        </span>{" "}
-                                        <span className="text-slate-700 dark:text-slate-300">
-                                          {getIndicador(
-                                            t,
-                                            "Contexto de Maior Aderência",
-                                            "Ambientes dinâmicos e colaborativos"
-                                          )}
-                                        </span>
-                                      </div>
-                                      <div>
-                                        <span className="font-bold text-slate-500">
-                                          Risco Prioritário:
-                                        </span>{" "}
-                                        <span className="text-slate-700 dark:text-slate-300">
-                                          {getIndicador(
-                                            t,
-                                            "Risco Prioritário",
-                                            "Sobrecarga por excesso de frentes"
-                                          )}
-                                        </span>
-                                      </div>
-                                    </div>
+                                    {(() => {
+                                      const d = getDiagForDeptMember(t.nome);
+                                      return (
+                                        <div className="mt-2.5 space-y-2 text-[11px]">
+                                          <div>
+                                            <span className="font-bold text-slate-500">
+                                              Perfil Predominante:
+                                            </span>{" "}
+                                            <span className="font-semibold text-slate-900 dark:text-white">
+                                              {d?.perfil_predominante ||
+                                                t.perfil_dominante ||
+                                                t.perfis_lista.slice(0, 2).join(", ")}
+                                            </span>
+                                            {d?.resumo && (
+                                              <div className="mt-0.5 text-[10px] text-slate-500">
+                                                {d.resumo}
+                                              </div>
+                                            )}
+                                          </div>
+                                          <div>
+                                            <span className="font-bold text-slate-500">
+                                              Forças Centrais:
+                                            </span>{" "}
+                                            <span className="text-slate-700 dark:text-slate-300">
+                                              {d?.forcas ||
+                                                getIndicador(
+                                                  t,
+                                                  "Forças Centrais",
+                                                  "Articulação, energia e foco em resultados"
+                                                )}
+                                            </span>
+                                          </div>
+                                          <div>
+                                            <span className="font-bold text-slate-500">
+                                              Contexto de Maior Aderência:
+                                            </span>{" "}
+                                            <span className="text-slate-700 dark:text-slate-300">
+                                              {d?.contexto ||
+                                                getIndicador(
+                                                  t,
+                                                  "Contexto de Maior Aderência",
+                                                  "Ambientes dinâmicos e colaborativos"
+                                                )}
+                                            </span>
+                                          </div>
+                                          <div>
+                                            <span className="font-bold text-slate-500">
+                                              Risco Prioritário:
+                                            </span>{" "}
+                                            <span className="font-semibold text-slate-800 dark:text-slate-200">
+                                              {d?.risco_prior ||
+                                                getIndicador(
+                                                  t,
+                                                  "Risco Prioritário",
+                                                  "Sobrecarga por excesso de frentes"
+                                                )}
+                                            </span>
+                                            {d?.desc_risco && (
+                                              <div className="mt-0.5 text-[10px] text-slate-500">
+                                                {d.desc_risco}
+                                              </div>
+                                            )}
+                                          </div>
+                                        </div>
+                                      );
+                                    })()}
                                   </div>
                                 );
                               })}
@@ -2622,78 +2703,119 @@ export function OrganogramaView({
                                   <td className="border-r border-slate-200 bg-slate-50/70 px-3 py-2.5 font-bold text-slate-700 dark:border-slate-800 dark:bg-slate-950/50 dark:text-slate-300">
                                     Perfil Predominante
                                   </td>
-                                  {deptTalentos.map((t) => (
-                                    <td
-                                      key={t.id}
-                                      className="border-r border-slate-200 px-3 py-2.5 text-center font-semibold dark:border-slate-800"
-                                    >
-                                      {t.perfis_lista.slice(0, 2).join(", ")}
-                                    </td>
-                                  ))}
+                                  {deptTalentos.map((t) => {
+                                    const d = getDiagForDeptMember(t.nome);
+                                    return (
+                                      <td
+                                        key={t.id}
+                                        className="border-r border-slate-200 px-3 py-2.5 text-center dark:border-slate-800"
+                                      >
+                                        <div className="font-bold text-slate-900 dark:text-white">
+                                          {d?.perfil_predominante ||
+                                            t.perfil_dominante ||
+                                            t.perfis_lista.slice(0, 2).join(", ")}
+                                        </div>
+                                        {d?.resumo && (
+                                          <div className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                                            {d.resumo}
+                                          </div>
+                                        )}
+                                      </td>
+                                    );
+                                  })}
                                 </tr>
                                 <tr>
                                   <td className="border-r border-slate-200 bg-slate-50/70 px-3 py-2.5 font-bold text-slate-700 dark:border-slate-800 dark:bg-slate-950/50 dark:text-slate-300">
                                     Forças Centrais
                                   </td>
-                                  {deptTalentos.map((t) => (
-                                    <td
-                                      key={t.id}
-                                      className="border-r border-slate-200 px-3 py-2.5 text-center text-slate-600 dark:border-slate-800 dark:text-slate-300"
-                                    >
-                                      {getIndicador(
-                                        t,
-                                        "Forças Centrais",
-                                        "Articulação, energia e foco em resultados"
-                                      )}
-                                    </td>
-                                  ))}
+                                  {deptTalentos.map((t) => {
+                                    const d = getDiagForDeptMember(t.nome);
+                                    return (
+                                      <td
+                                        key={t.id}
+                                        className="border-r border-slate-200 px-3 py-2.5 text-center font-semibold text-slate-700 dark:border-slate-800 dark:text-slate-200"
+                                      >
+                                        {d?.forcas ||
+                                          getIndicador(
+                                            t,
+                                            "Forças Centrais",
+                                            "Articulação, energia e foco em resultados"
+                                          )}
+                                      </td>
+                                    );
+                                  })}
                                 </tr>
                                 <tr>
                                   <td className="border-r border-slate-200 bg-slate-50/70 px-3 py-2.5 font-bold text-slate-700 dark:border-slate-800 dark:bg-slate-950/50 dark:text-slate-300">
                                     Contexto de Maior Aderência
                                   </td>
-                                  {deptTalentos.map((t) => (
-                                    <td
-                                      key={t.id}
-                                      className="border-r border-slate-200 px-3 py-2.5 text-center text-slate-600 dark:border-slate-800 dark:text-slate-300"
-                                    >
-                                      {getIndicador(
-                                        t,
-                                        "Contexto de Maior Aderência",
-                                        "Ambientes dinâmicos e colaborativos"
-                                      )}
-                                    </td>
-                                  ))}
+                                  {deptTalentos.map((t) => {
+                                    const d = getDiagForDeptMember(t.nome);
+                                    return (
+                                      <td
+                                        key={t.id}
+                                        className="border-r border-slate-200 px-3 py-2.5 text-center font-semibold text-slate-700 dark:border-slate-800 dark:text-slate-200"
+                                      >
+                                        {d?.contexto ||
+                                          getIndicador(
+                                            t,
+                                            "Contexto de Maior Aderência",
+                                            "Ambientes dinâmicos e colaborativos"
+                                          )}
+                                      </td>
+                                    );
+                                  })}
                                 </tr>
                                 <tr>
                                   <td className="border-r border-slate-200 bg-slate-50/70 px-3 py-2.5 font-bold text-slate-700 dark:border-slate-800 dark:bg-slate-950/50 dark:text-slate-300">
                                     Risco Prioritário
                                   </td>
-                                  {deptTalentos.map((t) => (
-                                    <td
-                                      key={t.id}
-                                      className="border-r border-slate-200 px-3 py-2.5 text-center text-slate-600 dark:border-slate-800 dark:text-slate-300"
-                                    >
-                                      {getIndicador(
-                                        t,
-                                        "Risco Prioritário",
-                                        "Sobrecarga por excesso de frentes"
-                                      )}
-                                    </td>
-                                  ))}
+                                  {deptTalentos.map((t) => {
+                                    const d = getDiagForDeptMember(t.nome);
+                                    return (
+                                      <td
+                                        key={t.id}
+                                        className="border-r border-slate-200 px-3 py-2.5 text-center dark:border-slate-800"
+                                      >
+                                        <div className="font-bold text-slate-800 dark:text-slate-100">
+                                          {d?.risco_prior ||
+                                            getIndicador(
+                                              t,
+                                              "Risco Prioritário",
+                                              "Sobrecarga por excesso de frentes"
+                                            )}
+                                        </div>
+                                        {d?.desc_risco && (
+                                          <div className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                                            {d.desc_risco}
+                                          </div>
+                                        )}
+                                      </td>
+                                    );
+                                  })}
                                 </tr>
                                 <tr>
                                   <td className="border-r border-slate-200 bg-slate-50/70 px-3 py-2.5 font-bold text-slate-700 dark:border-slate-800 dark:bg-slate-950/50 dark:text-slate-300">
                                     KAN
                                   </td>
-                                  {deptTalentos.map((t) => (
-                                    <td
-                                      key={t.id}
-                                      className="border-r border-slate-200 px-3 py-2.5 text-center font-extrabold text-[#ea580c] dark:border-slate-800"
-                                    >
-                                      {t.kan_nome}
-                                    </td>
-                                  ))}
+                                  {deptTalentos.map((t) => {
+                                    const d = getDiagForDeptMember(t.nome);
+                                    return (
+                                      <td
+                                        key={t.id}
+                                        className="border-r border-slate-200 px-3 py-2.5 text-center dark:border-slate-800"
+                                      >
+                                        <div className="font-extrabold text-[#ea580c]">
+                                          {(d?.kan_nome || t.kan_nome).toUpperCase()}
+                                        </div>
+                                        {d?.kan_desc && (
+                                          <div className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                                            {d.kan_desc}
+                                          </div>
+                                        )}
+                                      </td>
+                                    );
+                                  })}
                                 </tr>
                               </tbody>
                             </table>
