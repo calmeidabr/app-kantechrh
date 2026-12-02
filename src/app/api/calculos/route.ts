@@ -71,7 +71,184 @@ export async function POST(req: NextRequest) {
 
     let resultData: Record<string, unknown> | null = null;
 
-    if (action === "detalhamento-atributos") {
+    if (action === "calcular-harmonia-equipe") {
+      const rawMembros = Array.isArray(payload?.membros)
+        ? (payload?.membros as Array<Record<string, unknown>>)
+        : [];
+
+      if (rawMembros.length < 2) {
+        return NextResponse.json({
+          success: true,
+          result: {
+            totalPts: 0,
+            maxPts: 550,
+            scorePct: 0,
+            faixa: "Baixa",
+            classificacao: "Aguardando no mínimo 2 integrantes",
+            alertas: [],
+            temSobreposicaoTotal: false,
+            temSobreposicaoMesmoKan: false,
+            criterios: [
+              { titulo: "Complementariedade", nota: "0 pts", pts: 0, sub: "Mínimo de 2 membros" },
+              { titulo: "Integração Geométrica", nota: "0 pts", pts: 0, sub: "Mínimo de 2 membros" },
+              { titulo: "Balanceamento", nota: "0 pts", pts: 0, sub: "Mínimo de 2 membros" },
+              { titulo: "Tração Operacional", nota: "0 pts", pts: 0, sub: "Mínimo de 2 membros" },
+              { titulo: "Segurança Relacional", nota: "0 pts", pts: 0, sub: "Mínimo de 2 membros" },
+            ],
+          },
+          salvo_supabase: false,
+        });
+      }
+
+      // Avalia cada integrante frente aos demais membros da equipe no motor oficial mam-kantechrh,
+      // consolidando os 5 critérios em conjunto e capturando todos os alertas entre pares do grupo.
+      const memberResponses = await Promise.all(
+        rawMembros.map((membroAlvo, idx) => {
+          const outrosMembros = rawMembros.filter((_, j) => j !== idx);
+          return callMamEngine<Record<string, unknown>>(
+            "/api/v1/calcular-harmonia-grupo",
+            {
+              membros_atuais: outrosMembros,
+              candidato: membroAlvo,
+            }
+          );
+        })
+      );
+
+      const validResults = memberResponses
+        .filter((r) => r.ok && r.data)
+        .map((r) => r.data as Record<string, unknown>);
+
+      if (validResults.length === 0) {
+        return NextResponse.json(
+          {
+            success: false,
+            error:
+              memberResponses[0]?.error ||
+              "Motor mam-kantechrh indisponível para cálculo de harmonia da equipe.",
+          },
+          { status: 503 }
+        );
+      }
+
+      const titulosPadrao = [
+        "Complementariedade",
+        "Integração Geométrica",
+        "Balanceamento",
+        "Tração Operacional",
+        "Segurança Relacional",
+      ];
+
+      const criteriosConsolidados = titulosPadrao.map((titulo, cIdx) => {
+        let somaPts = 0;
+        const subCount = new Map<string, number>();
+
+        for (const vr of validResults) {
+          const listaCrit = Array.isArray(vr.criterios)
+            ? (vr.criterios as Array<Record<string, unknown>>)
+            : [];
+          const found =
+            listaCrit.find(
+              (c) =>
+                String(c.titulo || "").toLowerCase() === titulo.toLowerCase()
+            ) || listaCrit[cIdx];
+          const pts = Number(found?.pts ?? 0);
+          somaPts += Number.isNaN(pts) ? 0 : pts;
+          const subStr = String(found?.sub || "").trim();
+          if (subStr) {
+            subCount.set(subStr, (subCount.get(subStr) || 0) + 1);
+          }
+        }
+
+        const mediaPts = Math.round(somaPts / validResults.length);
+        let melhorSub = "Análise consolidada da equipe";
+        let maxFreq = 0;
+        for (const [subTxt, freq] of subCount.entries()) {
+          if (freq > maxFreq) {
+            maxFreq = freq;
+            melhorSub = subTxt;
+          }
+        }
+
+        return {
+          titulo,
+          nota: `${mediaPts} pts`,
+          pts: mediaPts,
+          sub: melhorSub,
+        };
+      });
+
+      const alertMap = new Map<string, Record<string, unknown>>();
+      let temSobreposicaoTotal = false;
+      let temSobreposicaoMesmoKan = false;
+
+      for (const vr of validResults) {
+        if (vr.temSobreposicaoTotal) temSobreposicaoTotal = true;
+        if (vr.temSobreposicaoMesmoKan) temSobreposicaoMesmoKan = true;
+
+        const alertas = Array.isArray(vr.alertas)
+          ? (vr.alertas as Array<Record<string, unknown>>)
+          : [];
+        for (const al of alertas) {
+          const a = String(al.talentoA || "").trim();
+          const b = String(al.talentoB || "").trim();
+          const pairKey =
+            a && b
+              ? [a.toLowerCase(), b.toLowerCase()].sort().join("::")
+              : String(al.texto || Math.random());
+          const existing = alertMap.get(pairKey);
+          if (
+            !existing ||
+            (al.severidade === "critico" && existing.severidade !== "critico")
+          ) {
+            const normTexto =
+              a && b && al.mesmoKan
+                ? `${a} e ${b} apresentam sobreposição total de triângulos no mesmo KAN — risco crítico de repulsão ou polarização na equipe.`
+                : a && b
+                ? `${a} e ${b} apresentam sobreposição total dos vértices do triângulo no Plano de Tesla — atenção à divisão clara de papéis.`
+                : String(al.texto || "");
+            alertMap.set(pairKey, {
+              ...al,
+              texto: normTexto,
+            });
+          }
+        }
+      }
+
+      const maxPts = 550;
+      const totalPts = Math.max(
+        0,
+        Math.min(
+          maxPts,
+          criteriosConsolidados.reduce((acc, c) => acc + c.pts, 0)
+        )
+      );
+      const scorePct = Math.round((totalPts / maxPts) * 1000) / 10;
+
+      // Faixas oficiais calibradas com base no histórico de pontuação (0–550 pts) dos processos seletivos:
+      // Baixa: 0–249 pts | Média: 250–399 pts | Alta: 400–550 pts
+      const faixa: "Baixa" | "Média" | "Alta" =
+        totalPts >= 400 ? "Alta" : totalPts >= 250 ? "Média" : "Baixa";
+
+      const classificacao =
+        faixa === "Alta"
+          ? "Harmonia Alta"
+          : faixa === "Média"
+          ? "Harmonia Média"
+          : "Harmonia Baixa";
+
+      resultData = {
+        totalPts,
+        maxPts,
+        scorePct,
+        faixa,
+        classificacao,
+        alertas: Array.from(alertMap.values()),
+        temSobreposicaoTotal,
+        temSobreposicaoMesmoKan,
+        criterios: criteriosConsolidados,
+      };
+    } else if (action === "detalhamento-atributos") {
       const { pesosPerfil, pesosCat } = await getPesosServidor();
       const res = await callMamEngine("/api/v1/detalhamento-atributos", {
         ...(payload || {}),

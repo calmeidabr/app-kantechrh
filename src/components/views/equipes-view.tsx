@@ -19,6 +19,8 @@ import {
   ChevronLeft,
   ChevronRight,
   Eye,
+  AlertTriangle,
+  Award,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -430,6 +432,105 @@ export function EquipesView({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openTrianglesId, equipes]);
+
+  interface HarmoniaEquipeAlerta {
+    severidade: "critico" | "atencao";
+    talentoA?: string;
+    talentoB?: string;
+    mesmoKan?: boolean;
+    texto: string;
+  }
+
+  interface HarmoniaEquipeCriterio {
+    titulo: string;
+    nota: string;
+    pts?: number;
+    sub: string;
+  }
+
+  interface HarmoniaEquipeScoreData {
+    totalPts: number;
+    maxPts: number;
+    scorePct: number;
+    faixa: "Baixa" | "Média" | "Alta";
+    classificacao: string;
+    alertas: HarmoniaEquipeAlerta[];
+    temSobreposicaoTotal: boolean;
+    temSobreposicaoMesmoKan: boolean;
+    criterios: HarmoniaEquipeCriterio[];
+  }
+
+  const [harmoniaEquipeMap, setHarmoniaEquipeMap] = useState<
+    Record<string, HarmoniaEquipeScoreData>
+  >({});
+  const [loadingHarmoniaEqKey, setLoadingHarmoniaEqKey] = useState<
+    string | null
+  >(null);
+
+  useEffect(() => {
+    if (!openTrianglesId) return;
+    const activeEq = equipes.find((e) => e.id === openTrianglesId);
+    if (!activeEq || activeEq.bloqueada_por_plano) return;
+
+    const membrosResolvidos = activeEq.membros
+      .map((m) =>
+        talentos.find(
+          (t) => t.nome.trim().toLowerCase() === m.nome.trim().toLowerCase()
+        )
+      )
+      .filter((t): t is TalentoProfile => Boolean(t));
+
+    if (membrosResolvidos.length < 2) return;
+
+    const eqCacheKey = `${activeEq.id}::${membrosResolvidos
+      .map((t) => t.id)
+      .sort()
+      .join(",")}`;
+
+    if (harmoniaEquipeMap[eqCacheKey]) return;
+
+    let cancelled = false;
+    setLoadingHarmoniaEqKey(eqCacheKey);
+
+    fetch("/api/calculos", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "calcular-harmonia-equipe",
+        payload: {
+          membros: membrosResolvidos.map((t) => ({
+            id: t.id,
+            nome: t.nome,
+            kan_nome: t.kan_nome,
+            vertices_triangulo: t.vertices_triangulo,
+            scores_eixos: t.scores_eixos,
+          })),
+        },
+      }),
+    })
+      .then((r) => r.json())
+      .then((res) => {
+        if (!cancelled && res?.success && res?.result) {
+          setHarmoniaEquipeMap((prev) => ({
+            ...prev,
+            [eqCacheKey]: res.result as HarmoniaEquipeScoreData,
+          }));
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) {
+          setLoadingHarmoniaEqKey((curr) =>
+            curr === eqCacheKey ? null : curr
+          );
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openTrianglesId, equipes, talentos]);
   const [hoveredCell, setHoveredCell] = useState<{
     membro: string;
     cargo: string;
@@ -1941,6 +2042,308 @@ export function EquipesView({
                             </table>
                           </div>
                         </div>
+
+                        {/* ===========================================================
+                            1.5. SCORE E ANÁLISE DE HARMONIA DA EQUIPE (5 CRITÉRIOS + ALERTAS + FAIXAS)
+                        ============================================================ */}
+                        {(() => {
+                          const eqHarmKey = `${eq.id}::${equipeMembrosTalentos
+                            .map((t) => t.id)
+                            .sort()
+                            .join(",")}`;
+                          const harmData = harmoniaEquipeMap[eqHarmKey];
+                          const isLoadingHarm =
+                            loadingHarmoniaEqKey === eqHarmKey;
+
+                          const totalPts = harmData?.totalPts ?? 0;
+                          const maxPts = harmData?.maxPts ?? 550;
+                          const scorePct = harmData?.scorePct ?? 0;
+                          const faixaAtual: "Baixa" | "Média" | "Alta" =
+                            harmData?.faixa ||
+                            (totalPts >= 400
+                              ? "Alta"
+                              : totalPts >= 250
+                              ? "Média"
+                              : "Baixa");
+
+                          const faixaStyle =
+                            faixaAtual === "Alta"
+                              ? {
+                                  badgeBg: "bg-emerald-600 text-white",
+                                  scoreText: "text-emerald-600 dark:text-emerald-400",
+                                  borderAccent: "border-emerald-500/40",
+                                }
+                              : faixaAtual === "Média"
+                              ? {
+                                  badgeBg: "bg-[#ea580c] text-white",
+                                  scoreText: "text-[#ea580c]",
+                                  borderAccent: "border-[#ea580c]/40",
+                                }
+                              : {
+                                  badgeBg: "bg-red-600 text-white",
+                                  scoreText: "text-red-600 dark:text-red-400",
+                                  borderAccent: "border-red-500/40",
+                                };
+
+                          const criteriosExibicao = harmData?.criterios || [
+                            {
+                              titulo: "Complementariedade",
+                              nota: "—",
+                              pts: 0,
+                              sub:
+                                equipeMembrosTalentos.length < 2
+                                  ? "Mínimo de 2 integrantes"
+                                  : "Calculando...",
+                            },
+                            {
+                              titulo: "Integração Geométrica",
+                              nota: "—",
+                              pts: 0,
+                              sub:
+                                equipeMembrosTalentos.length < 2
+                                  ? "Mínimo de 2 integrantes"
+                                  : "Calculando...",
+                            },
+                            {
+                              titulo: "Balanceamento",
+                              nota: "—",
+                              pts: 0,
+                              sub:
+                                equipeMembrosTalentos.length < 2
+                                  ? "Mínimo de 2 integrantes"
+                                  : "Calculando...",
+                            },
+                            {
+                              titulo: "Tração Operacional",
+                              nota: "—",
+                              pts: 0,
+                              sub:
+                                equipeMembrosTalentos.length < 2
+                                  ? "Mínimo de 2 integrantes"
+                                  : "Calculando...",
+                            },
+                            {
+                              titulo: "Segurança Relacional",
+                              nota: "—",
+                              pts: 0,
+                              sub:
+                                equipeMembrosTalentos.length < 2
+                                  ? "Mínimo de 2 integrantes"
+                                  : "Calculando...",
+                            },
+                          ];
+
+                          return (
+                            <div
+                              className={`rounded-2xl border bg-white p-4 sm:p-5 shadow-xs dark:bg-[#0d111d] space-y-4 ${
+                                harmData
+                                  ? faixaStyle.borderAccent
+                                  : "border-slate-200/80 dark:border-slate-800"
+                              }`}
+                            >
+                              {/* Cabeçalho + Score Final */}
+                              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200/80 dark:border-slate-800 pb-3.5">
+                                <div>
+                                  <div className="flex items-center gap-2 flex-wrap">
+                                    <Award className="h-4 w-4 text-[#ea580c]" />
+                                    <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
+                                      Score de Harmonia da Equipe — {eq.nome}
+                                    </h3>
+                                    {harmData && (
+                                      <span
+                                        className={`rounded-full px-2.5 py-0.5 text-[11px] font-extrabold ${faixaStyle.badgeBg}`}
+                                      >
+                                        Harmonia {faixaAtual}
+                                      </span>
+                                    )}
+                                    {harmData?.temSobreposicaoTotal && (
+                                      <span className="rounded-full bg-red-600 text-white px-2.5 py-0.5 text-[11px] font-extrabold">
+                                        ⚠ Alerta de Repulsão
+                                      </span>
+                                    )}
+                                  </div>
+                                  <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                                    Mesma análise oficial de Harmonia dos Processos
+                                    Seletivos, avaliando os{" "}
+                                    <strong>{equipeMembrosTalentos.length}</strong>{" "}
+                                    integrante(s) em conjunto nos 5 critérios do Plano de
+                                    Tesla.
+                                  </p>
+                                </div>
+
+                                <div className="flex items-center gap-3">
+                                  {isLoadingHarm ? (
+                                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#ea580c]">
+                                      <Loader2 className="h-4 w-4 animate-spin" />
+                                      Calculando harmonia...
+                                    </span>
+                                  ) : equipeMembrosTalentos.length < 2 ? (
+                                    <span className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 px-3 py-1.5 text-xs font-semibold text-slate-500">
+                                      Adicione 2+ membros para pontuar
+                                    </span>
+                                  ) : (
+                                    <div className="text-right">
+                                      <div
+                                        className={`text-xl font-black leading-none ${faixaStyle.scoreText}`}
+                                      >
+                                        {totalPts}{" "}
+                                        <span className="text-xs font-bold text-slate-400">
+                                          / {maxPts} pts
+                                        </span>
+                                      </div>
+                                      <div className="text-[11px] font-bold text-slate-500 mt-1">
+                                        Índice de Sinergia: {scorePct}%
+                                      </div>
+                                    </div>
+                                  )}
+                                </div>
+                              </div>
+
+                              {/* Régua das 3 Faixas de Pontuação Final (Baixa, Média e Alta) */}
+                              <div className="space-y-2">
+                                <div className="flex items-center justify-between text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+                                  <span>
+                                    Faixa de Pontuação Final da Harmonia (Calibrada pelo
+                                    Histórico Seletivo)
+                                  </span>
+                                  {harmData && (
+                                    <span className="text-slate-600 dark:text-slate-300">
+                                      Faixa atual: <strong>{faixaAtual}</strong> ({totalPts}{" "}
+                                      pts)
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                                  {(
+                                    [
+                                      {
+                                        id: "Baixa",
+                                        titulo: "Harmonia Baixa",
+                                        range: "0 a 249 pts",
+                                        desc: "Concentração no mesmo eixo ou baixa conexão geométrica",
+                                        activeClass:
+                                          "border-red-500 bg-red-500/10 text-red-700 dark:text-red-300 ring-1 ring-red-500/40",
+                                      },
+                                      {
+                                        id: "Média",
+                                        titulo: "Harmonia Média",
+                                        range: "250 a 399 pts",
+                                        desc: "Equilíbrio funcional entre execução e articulação do time",
+                                        activeClass:
+                                          "border-[#ea580c] bg-orange-500/10 text-[#ea580c] ring-1 ring-[#ea580c]/40",
+                                      },
+                                      {
+                                        id: "Alta",
+                                        titulo: "Harmonia Alta",
+                                        range: "400 a 550 pts",
+                                        desc: "Sinergia superior e alta complementariedade de KANs",
+                                        activeClass:
+                                          "border-emerald-500 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 ring-1 ring-emerald-500/40",
+                                      },
+                                    ] as const
+                                  ).map((f) => {
+                                    const isCurrent =
+                                      Boolean(harmData) &&
+                                      equipeMembrosTalentos.length >= 2 &&
+                                      faixaAtual === f.id;
+                                    return (
+                                      <div
+                                        key={f.id}
+                                        className={`rounded-xl border px-3 py-2.5 transition-all ${
+                                          isCurrent
+                                            ? f.activeClass
+                                            : "border-slate-200/80 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/40 text-slate-500 opacity-75"
+                                        }`}
+                                      >
+                                        <div className="flex items-center justify-between gap-2">
+                                          <span className="text-xs font-extrabold">
+                                            {isCurrent ? `● ${f.titulo}` : f.titulo}
+                                          </span>
+                                          <span className="text-[11px] font-bold">
+                                            {f.range}
+                                          </span>
+                                        </div>
+                                        <div className="text-[10px] leading-snug mt-0.5 opacity-90">
+                                          {f.desc}
+                                        </div>
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+
+                              {/* Alertas de Repulsão / Sobreposição ou Status Seguro */}
+                              {equipeMembrosTalentos.length >= 2 && harmData && (
+                                <div className="space-y-2">
+                                  {harmData.alertas.length > 0 ? (
+                                    harmData.alertas.map((al, i) => (
+                                      <div
+                                        key={i}
+                                        className={`rounded-xl border px-3.5 py-2.5 text-xs font-semibold flex items-start gap-2.5 ${
+                                          al.severidade === "critico"
+                                            ? "border-red-500/50 bg-red-500/10 text-red-700 dark:text-red-300"
+                                            : "border-amber-500/50 bg-amber-500/10 text-amber-800 dark:text-amber-300"
+                                        }`}
+                                      >
+                                        <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
+                                        <div>
+                                          <div className="font-extrabold uppercase tracking-wider text-[10px]">
+                                            {al.severidade === "critico"
+                                              ? "Alerta Máximo de Repulsão (Sobreposição Total + Mesmo KAN)"
+                                              : "Alerta de Repulsão (Sobreposição Total de Vértices)"}
+                                          </div>
+                                          <div className="mt-0.5">{al.texto}</div>
+                                        </div>
+                                      </div>
+                                    ))
+                                  ) : (
+                                    <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 px-3.5 py-2 text-xs font-semibold text-emerald-700 dark:text-emerald-300 flex items-center gap-2">
+                                      <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+                                      <span>
+                                        Nenhum alerta de repulsão ou sobreposição crítica
+                                        detectado entre os triângulos dos integrantes.
+                                      </span>
+                                    </div>
+                                  )}
+                                </div>
+                              )}
+
+                              {/* 5 Critérios Oficiais da Análise de Harmonia */}
+                              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                                {criteriosExibicao.map((c) => {
+                                  const ptsVal = c.pts ?? 0;
+                                  return (
+                                    <div
+                                      key={c.titulo}
+                                      className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50 p-2.5 text-center"
+                                    >
+                                      <div
+                                        className="text-[10px] font-bold uppercase text-slate-500 truncate"
+                                        title={c.titulo}
+                                      >
+                                        {c.titulo}
+                                      </div>
+                                      <div
+                                        className={`text-base font-extrabold mt-0.5 ${
+                                          ptsVal >= 120
+                                            ? "text-emerald-600"
+                                            : ptsVal === 0 && harmData
+                                            ? "text-red-500"
+                                            : "text-[#ea580c]"
+                                        }`}
+                                      >
+                                        {c.nota}
+                                      </div>
+                                      <div className="text-[10px] text-slate-500 leading-tight mt-0.5">
+                                        {c.sub}
+                                      </div>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          );
+                        })()}
 
                         {/* ===========================================================
                             2. MAPA DE CALOR INTERATIVO - 9 EIXOS COMPORTAMENTAIS
