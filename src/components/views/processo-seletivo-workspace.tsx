@@ -26,6 +26,10 @@ import {
   ChevronUp,
   Plus,
   RotateCcw,
+  FileText,
+  Pencil,
+  ExternalLink,
+  X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -129,11 +133,21 @@ export function ProcessoSeletivoView({
   onInspectTalento: (t: TalentoProfile) => void;
   onGoToVagas: () => void;
 }) {
-  // Navegação em 2 telas: Hub Resumido -> Workspace do Processo
-  const [screen, setScreen] = useState<"hub" | "processo">("hub");
+  // Navegação em 3 telas: Hub Resumido -> Detalhes do Processo -> Workspace do Processo
+  const [screen, setScreen] = useState<"hub" | "detalhes" | "processo">("hub");
   const [activeMode, setActiveMode] = useState<
     "ranking" | "harmonia" | "shortlist_final"
   >("ranking");
+
+  // Estado da tela de Detalhes & Edição de Perfis Dominantes e Skills
+  const [isEditingDetalhes, setIsEditingDetalhes] = useState(false);
+  const [editPerfis, setEditPerfis] = useState<string[]>([]);
+  const [editSkills, setEditSkills] = useState<string[]>([]);
+  const [editKans, setEditKans] = useState<string[]>([]);
+  const [novaEditSkill, setNovaEditSkill] = useState("");
+  const [isSavingDetalhes, setIsSavingDetalhes] = useState(false);
+  const [recalculoConcluidoBanner, setRecalculoConcluidoBanner] =
+    useState(false);
 
   // Estado do Modo 3 (Shortlist Final — Seleção e Fechamento/Reabertura)
   const [candidatoEmSelecao, setCandidatoEmSelecao] = useState<string>("");
@@ -226,7 +240,13 @@ export function ProcessoSeletivoView({
   // Calcular Ranking (Mapa de Calor) exclusivamente no container mam-kantechrh
   useEffect(() => {
     let active = true;
-    if (screen !== "processo" || !vagaAtiva || talentos.length === 0) return;
+    if (
+      (screen !== "processo" && screen !== "detalhes") ||
+      !vagaAtiva ||
+      talentos.length === 0
+    ) {
+      return;
+    }
 
     setLoadingMatch(true);
     fetch("/api/calculos", {
@@ -408,13 +428,13 @@ export function ProcessoSeletivoView({
     return todosRankeados.slice(0, 10).map((r) => r.talento);
   }, [shortlistTalentos, todosRankeados]);
 
-  // Lista unificada de candidatos para cálculo de Harmonia (Modo 2 + Modo 3)
+  // Lista unificada de candidatos para cálculo de Harmonia (Modo 2 + Modo 3 + Detalhes)
   const candidatosParaCalculoHarmonia = useMemo(() => {
-    if (activeMode === "shortlist_final") {
+    if (activeMode === "shortlist_final" || screen === "detalhes") {
       return shortlistFinalCandidatosBase;
     }
     return shortlistTalentos;
-  }, [activeMode, shortlistFinalCandidatosBase, shortlistTalentos]);
+  }, [activeMode, screen, shortlistFinalCandidatosBase, shortlistTalentos]);
 
   const alvoMembrosKey = alvoMembrosAtuais.map((m) => m.talento.id).join(",");
   const shortlistKey = candidatosParaCalculoHarmonia
@@ -424,11 +444,11 @@ export function ProcessoSeletivoView({
   // Calcular Harmonia de toda a Short List em lote no container mam-kantechrh
   useEffect(() => {
     let active = true;
-    if (
-      screen !== "processo" ||
-      (activeMode !== "harmonia" && activeMode !== "shortlist_final") ||
-      candidatosParaCalculoHarmonia.length === 0
-    ) {
+    const precisaHarmonia =
+      screen === "detalhes" ||
+      (screen === "processo" &&
+        (activeMode === "harmonia" || activeMode === "shortlist_final"));
+    if (!precisaHarmonia || candidatosParaCalculoHarmonia.length === 0) {
       return;
     }
 
@@ -626,7 +646,10 @@ export function ProcessoSeletivoView({
     setTimeout(() => setToastMsg(null), ms);
   };
 
-  const persistirVagaNoBanco = async (vagaAtualizada: VagaData, silent = false) => {
+  const persistirVagaNoBanco = async (
+    vagaAtualizada: VagaData,
+    silent = false
+  ): Promise<boolean> => {
     try {
       const res = await fetch("/api/vagas", {
         method: "POST",
@@ -640,11 +663,13 @@ export function ProcessoSeletivoView({
       if (!silent) {
         showToast("💾 Alterações salvas no Supabase com sucesso!");
       }
+      return true;
     } catch (err) {
       console.error(err);
       if (!silent) {
         showToast("❌ Erro ao salvar alterações no banco.");
       }
+      return false;
     }
   };
 
@@ -673,10 +698,253 @@ export function ProcessoSeletivoView({
     setSelectedVagaId(vagaId);
     setActiveMode(mode);
     setScreen("processo");
+    setIsEditingDetalhes(false);
+    setRecalculoConcluidoBanner(false);
     setActiveHarmoniaIdx(0);
     setCustomizeOpen(false);
     if (targetVaga) {
       setCandidatoEmSelecao(targetVaga.candidato_selecionado || "");
+    }
+  };
+
+  const handleOpenDetalhes = (vagaId: number) => {
+    const targetVaga = vagas.find((v) => v.id === vagaId);
+    setSelectedVagaId(vagaId);
+    setScreen("detalhes");
+    setIsEditingDetalhes(false);
+    setRecalculoConcluidoBanner(false);
+    setNovaEditSkill("");
+    if (targetVaga) {
+      setEditPerfis([...(targetVaga.perfis_ideais || [])]);
+      setEditSkills([...(targetVaga.soft_skills_ideais || [])]);
+      setEditKans([...(targetVaga.kan_ideal || [])]);
+      setCandidatoEmSelecao(targetVaga.candidato_selecionado || "");
+    }
+  };
+
+  const handleStartEditingDetalhes = () => {
+    if (!vagaAtiva) return;
+    setEditPerfis([...(vagaAtiva.perfis_ideais || [])]);
+    setEditSkills([...(vagaAtiva.soft_skills_ideais || [])]);
+    setEditKans([...(vagaAtiva.kan_ideal || [])]);
+    setNovaEditSkill("");
+    setRecalculoConcluidoBanner(false);
+    setIsEditingDetalhes(true);
+  };
+
+  const handleCancelEditingDetalhes = () => {
+    if (vagaAtiva) {
+      setEditPerfis([...(vagaAtiva.perfis_ideais || [])]);
+      setEditSkills([...(vagaAtiva.soft_skills_ideais || [])]);
+      setEditKans([...(vagaAtiva.kan_ideal || [])]);
+    }
+    setNovaEditSkill("");
+    setIsEditingDetalhes(false);
+  };
+
+  const handleToggleDraftItem = (
+    list: string[],
+    setList: React.Dispatch<React.SetStateAction<string[]>>,
+    item: string
+  ) => {
+    setList((prev) =>
+      prev.includes(item) ? prev.filter((x) => x !== item) : [...prev, item]
+    );
+  };
+
+  const handleSugerirDetalhesIA = async () => {
+    if (!vagaAtiva) return;
+    try {
+      setIsSavingDetalhes(true);
+      const calcRes = await fetch("/api/calculos", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "sugerir-requisitos-vaga",
+          payload: {
+            nome_vaga: vagaAtiva.nome_vaga,
+            departamento: vagaAtiva.departamento,
+            descricao_vaga: vagaAtiva.descricao_vaga,
+            senioridade: vagaAtiva.senioridade,
+          },
+        }),
+      });
+      const calcJson = await calcRes.json();
+      if (!calcRes.ok || !calcJson.success || !calcJson.result) {
+        throw new Error(calcJson.error || "Motor de sugestão indisponível");
+      }
+      const sug = calcJson.result as {
+        kan_ideal: string[];
+        perfis_ideais: string[];
+        soft_skills_ideais: string[];
+      };
+      if (Array.isArray(sug.perfis_ideais)) setEditPerfis(sug.perfis_ideais);
+      if (Array.isArray(sug.soft_skills_ideais))
+        setEditSkills(sug.soft_skills_ideais);
+      if (Array.isArray(sug.kan_ideal)) setEditKans(sug.kan_ideal);
+      showToast(
+        "✨ Perfis dominantes e Skills preenchidos pela IA! Clique em Salvar para aplicar e recalcular."
+      );
+    } catch {
+      showToast("⚠️ Motor de cálculo indisponível para sugerir requisitos.");
+    } finally {
+      setIsSavingDetalhes(false);
+    }
+  };
+
+  const sameStringSet = (a: string[] = [], b: string[] = []) => {
+    const sa = [...a].map((s) => s.trim()).filter(Boolean).sort();
+    const sb = [...b].map((s) => s.trim()).filter(Boolean).sort();
+    if (sa.length !== sb.length) return false;
+    return sa.every((v, idx) => v === sb[idx]);
+  };
+
+  const handleSalvarDetalhesProcesso = async () => {
+    if (!vagaAtiva) return;
+
+    const foiEditado =
+      !sameStringSet(vagaAtiva.perfis_ideais || [], editPerfis) ||
+      !sameStringSet(vagaAtiva.soft_skills_ideais || [], editSkills) ||
+      !sameStringSet(vagaAtiva.kan_ideal || [], editKans);
+
+    if (!foiEditado) {
+      setIsEditingDetalhes(false);
+      showToast("Nenhuma alteração nos perfis ou skills — ranking mantido.");
+      return;
+    }
+
+    setIsSavingDetalhes(true);
+    setRecalculoConcluidoBanner(false);
+
+    const updatedVaga: VagaData = {
+      ...vagaAtiva,
+      perfis_ideais: editPerfis,
+      soft_skills_ideais: editSkills,
+      kan_ideal: editKans,
+      updated_at: new Date().toISOString(),
+    };
+
+    try {
+      const ok = await persistirVagaNoBanco(updatedVaga, true);
+      if (!ok) {
+        showToast("❌ Não foi possível salvar as alterações do processo.");
+        return;
+      }
+
+      setVagas((prev) =>
+        prev.map((v) => (v.id === vagaAtiva.id ? updatedVaga : v))
+      );
+
+      // 1. Refazer o Ranking completo no motor comportamental
+      setLoadingMatch(true);
+      let novoMapaRanking: Record<string, MatchRankServerItem> = {};
+      if (talentos.length > 0) {
+        try {
+          const rankRes = await fetch("/api/calculos", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              action: "calcular-match-vaga",
+              payload: {
+                vaga: {
+                  id: updatedVaga.id,
+                  kan_ideal: updatedVaga.kan_ideal || [],
+                  perfis_ideais: updatedVaga.perfis_ideais || [],
+                  soft_skills_ideais: updatedVaga.soft_skills_ideais || [],
+                  qualidades_ideais: updatedVaga.qualidades_ideais || [],
+                  categorias_ideais: updatedVaga.categorias_ideais || [],
+                },
+                talentos: talentos.map((t) => ({
+                  id: t.id,
+                  nome: t.nome,
+                  kan_nome: t.kan_nome,
+                  perfis_lista: t.perfis_lista,
+                  qualidades_lista: t.qualidades_lista,
+                  categorias_lista: t.categorias_lista,
+                  scores_eixos: t.scores_eixos,
+                })),
+              },
+            }),
+          });
+          const rankJson = await rankRes.json();
+          if (rankJson.success && Array.isArray(rankJson.result?.resultados)) {
+            for (const item of rankJson.result.resultados) {
+              novoMapaRanking[item.talento_id] = item;
+            }
+          }
+        } catch {
+          // fallback silencioso
+        }
+      }
+      setMatchResultsMap(novoMapaRanking);
+      setLoadingMatch(false);
+
+      // 2. Recalcular o Short List (candidatos do Short List ou novo Top 10 do Ranking refeito) + Harmonia
+      const nomesAssociados = updatedVaga.candidatos_associados || [];
+      const candidatosShortlistRecalc =
+        nomesAssociados.length > 0
+          ? talentos.filter((t) => nomesAssociados.includes(t.nome))
+          : [...talentos]
+              .sort(
+                (a, b) =>
+                  (novoMapaRanking[b.id]?.totalPts ?? 0) -
+                  (novoMapaRanking[a.id]?.totalPts ?? 0)
+              )
+              .slice(0, 10);
+
+      if (candidatosShortlistRecalc.length > 0 && alvoMembrosAtuais.length > 0) {
+        setLoadingHarmonia(true);
+        try {
+          const harmRes = await fetch("/api/calculos", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              action: "calcular-harmonia-shortlist",
+              payload: {
+                membros_atuais: alvoMembrosAtuais.map((m) => ({
+                  id: m.talento.id,
+                  nome: m.talento.nome,
+                  kan_nome: m.talento.kan_nome,
+                  vertices_triangulo: m.talento.vertices_triangulo,
+                  scores_eixos: m.talento.scores_eixos,
+                })),
+                candidatos: candidatosShortlistRecalc.map((t) => ({
+                  id: t.id,
+                  nome: t.nome,
+                  kan_nome: t.kan_nome,
+                  vertices_triangulo: t.vertices_triangulo,
+                  scores_eixos: t.scores_eixos,
+                })),
+              },
+            }),
+          });
+          const harmJson = await harmRes.json();
+          if (harmJson.success && Array.isArray(harmJson.result?.resultados)) {
+            const novoMapaHarm: Record<string, HarmoniaResultado> = {};
+            for (const item of harmJson.result.resultados) {
+              if (item.id && item.harmonia) {
+                novoMapaHarm[item.id] = item.harmonia as HarmoniaResultado;
+              }
+            }
+            setShortlistHarmoniaMap(novoMapaHarm);
+          }
+        } catch {
+          // fallback silencioso
+        } finally {
+          setLoadingHarmonia(false);
+        }
+      } else {
+        setShortlistHarmoniaMap({});
+      }
+
+      setIsEditingDetalhes(false);
+      setRecalculoConcluidoBanner(true);
+      showToast(
+        "✅ Perfis e Skills atualizados! Ranking refeito e Short List recalculado com sucesso."
+      );
+    } finally {
+      setIsSavingDetalhes(false);
+      setLoadingMatch(false);
     }
   };
 
@@ -1168,6 +1436,15 @@ export function ProcessoSeletivoView({
                   </div>
 
                   <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-slate-800/80">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="w-full border-[#18345B]/30 text-[#18345B] dark:text-blue-200 hover:bg-[#18345B]/10 text-xs font-bold"
+                      onClick={() => handleOpenDetalhes(vg.id)}
+                    >
+                      <FileText className="h-3.5 w-3.5" />
+                      Detalhes
+                    </Button>
                     <div className="grid grid-cols-2 gap-2">
                       <Button
                         size="sm"
@@ -1200,6 +1477,628 @@ export function ProcessoSeletivoView({
             })}
           </div>
         )}
+      </div>
+    );
+  }
+
+  // ============================================================================
+  // TELA 1.5: DETALHES DO PROCESSO SELETIVO (COM EDIÇÃO DE PERFIS & SKILLS + RECÁLCULO)
+  // ============================================================================
+  if (screen === "detalhes") {
+    const todasPerfisOpcoesDetalhes = Array.from(
+      new Set([
+        ...PERFIS_OPCOES,
+        ...(vagaAtiva.perfis_ideais || []),
+        ...editPerfis,
+      ])
+    );
+    const todasSkillsOpcoesDetalhes = Array.from(
+      new Set([
+        ...SOFT_SKILLS_OPCOES,
+        ...(vagaAtiva.soft_skills_ideais || []),
+        ...editSkills,
+      ])
+    );
+    const dataAtualizacaoFmt = (() => {
+      const raw = vagaAtiva.updated_at || vagaAtiva.created_at;
+      if (!raw) return "—";
+      const d = new Date(raw);
+      return Number.isNaN(d.getTime())
+        ? raw
+        : d.toLocaleDateString("pt-BR", {
+            day: "2-digit",
+            month: "2-digit",
+            year: "numeric",
+          });
+    })();
+
+    return (
+      <div className="space-y-5">
+        {toastMsg && (
+          <div className="rounded-xl border border-[#ea580c]/30 bg-orange-500/10 px-4 py-3 text-xs font-semibold text-[#ea580c] flex items-center justify-between">
+            <span>{toastMsg}</span>
+            <button onClick={() => setToastMsg(null)} className="ml-3">
+              ✕
+            </button>
+          </div>
+        )}
+
+        {/* Cabeçalho da tela de Detalhes */}
+        <Card className="p-4 sm:p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3 flex-wrap">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setIsEditingDetalhes(false);
+                  setScreen("hub");
+                }}
+              >
+                <ArrowLeft className="h-3.5 w-3.5" />
+                Todos os Processos
+              </Button>
+              <div>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <Badge variant="orange">
+                    Processo #{vagaAtiva.processo_id || vagaAtiva.id}
+                  </Badge>
+                  {vagaAtiva.candidato_selecionado ? (
+                    <Badge variant="success">Concluído</Badge>
+                  ) : (
+                    <Badge variant="purple">Em Andamento</Badge>
+                  )}
+                </div>
+                <h1 className="text-xl font-extrabold leading-tight text-slate-900 dark:text-white mt-1">
+                  Detalhes do Processo — {vagaAtiva.nome_vaga}
+                </h1>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {!isEditingDetalhes ? (
+                <>
+                  <Button
+                    size="sm"
+                    className="bg-[#ea580c] hover:bg-[#ea580c]/90 text-white font-bold"
+                    onClick={handleStartEditingDetalhes}
+                  >
+                    <Pencil className="h-3.5 w-3.5" />
+                    Editar
+                  </Button>
+                  <Button
+                    size="sm"
+                    className="bg-[#18345B] hover:bg-[#18345B]/90 text-white font-bold"
+                    onClick={() => handleOpenProcesso(vagaAtiva.id, "ranking")}
+                  >
+                    Ver Ranking
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </Button>
+                  <Button
+                    size="sm"
+                    className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
+                    onClick={() =>
+                      handleOpenProcesso(vagaAtiva.id, "shortlist_final")
+                    }
+                  >
+                    <Award className="h-3.5 w-3.5" />
+                    Shortlist Final ({shortlistFinalOrdenada.length})
+                  </Button>
+                </>
+              ) : (
+                <>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={handleSugerirDetalhesIA}
+                    disabled={isSavingDetalhes}
+                  >
+                    <Sparkles className="h-3.5 w-3.5 text-[#ea580c]" />
+                    Sugerir com IA
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={handleCancelEditingDetalhes}
+                    disabled={isSavingDetalhes}
+                  >
+                    <X className="h-3.5 w-3.5" />
+                    Cancelar
+                  </Button>
+                  <Button
+                    size="sm"
+                    className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
+                    onClick={() => void handleSalvarDetalhesProcesso()}
+                    disabled={isSavingDetalhes}
+                  >
+                    {isSavingDetalhes ? (
+                      <>
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        Salvando e Recalculando...
+                      </>
+                    ) : (
+                      <>
+                        <Save className="h-3.5 w-3.5" />
+                        Salvar
+                      </>
+                    )}
+                  </Button>
+                </>
+              )}
+            </div>
+          </div>
+
+          {recalculoConcluidoBanner && (
+            <div className="rounded-xl border-2 border-emerald-500/40 bg-emerald-500/10 p-3.5 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 text-xs">
+                <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
+                <div className="text-slate-800 dark:text-slate-100">
+                  <strong>Ranking refeito e Short List recalculado!</strong> As
+                  pontuações já refletem os novos Perfis Dominantes e Skills
+                  salvos.
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  size="sm"
+                  className="bg-[#18345B] hover:bg-[#18345B]/90 text-white text-xs font-bold"
+                  onClick={() => handleOpenProcesso(vagaAtiva.id, "ranking")}
+                >
+                  Abrir Novo Ranking
+                </Button>
+                <Button
+                  size="sm"
+                  className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold"
+                  onClick={() =>
+                    handleOpenProcesso(vagaAtiva.id, "shortlist_final")
+                  }
+                >
+                  <Award className="h-3.5 w-3.5" />
+                  Abrir Shortlist Recalculado
+                </Button>
+              </div>
+            </div>
+          )}
+        </Card>
+
+        {/* Grid: Detalhes do Processo + Vaga Relacionada & Descrição */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          {/* Coluna Esquerda: Detalhes do Processo & Vaga Relacionada */}
+          <Card className="lg:col-span-5 p-5 space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-200/80 dark:border-slate-800 pb-3">
+              <div className="flex items-center gap-2">
+                <Briefcase className="h-4 w-4 text-[#18345B] dark:text-blue-300" />
+                <h2 className="text-sm font-extrabold uppercase tracking-wider text-slate-800 dark:text-slate-100">
+                  Detalhes do Processo & Vaga Relacionada
+                </h2>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3 text-xs">
+              <div className="rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40 p-3">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                  Vaga Relacionada
+                </span>
+                <span className="font-extrabold text-slate-900 dark:text-white mt-0.5 block">
+                  #{vagaAtiva.id} — {vagaAtiva.nome_vaga}
+                </span>
+              </div>
+
+              <div className="rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40 p-3">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                  Empresa
+                </span>
+                <span className="font-bold text-slate-900 dark:text-white mt-0.5 block">
+                  {vagaAtiva.empresa || "—"}
+                </span>
+              </div>
+
+              <div className="rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40 p-3">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                  Departamento
+                </span>
+                <span className="font-bold text-slate-900 dark:text-white mt-0.5 block">
+                  {vagaAtiva.departamento || "—"}
+                </span>
+              </div>
+
+              <div className="rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40 p-3">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                  Senioridade
+                </span>
+                <span className="font-bold text-slate-900 dark:text-white mt-0.5 block">
+                  {vagaAtiva.senioridade || "—"}
+                </span>
+              </div>
+
+              <div className="rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40 p-3">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                  Equipe Associada
+                </span>
+                <span className="font-bold text-slate-900 dark:text-white mt-0.5 block">
+                  {vagaAtiva.equipe_associada || "Não vinculada"}
+                </span>
+              </div>
+
+              <div className="rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40 p-3">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                  Short List / Atualização
+                </span>
+                <span className="font-bold text-slate-900 dark:text-white mt-0.5 block">
+                  {(vagaAtiva.candidatos_associados || []).length} candidato(s) •{" "}
+                  {dataAtualizacaoFmt}
+                </span>
+              </div>
+            </div>
+
+            {vagaAtiva.link_vaga && (
+              <div className="pt-1">
+                <a
+                  href={vagaAtiva.link_vaga}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1.5 text-xs font-bold text-[#18345B] dark:text-blue-300 hover:underline"
+                >
+                  <ExternalLink className="h-3.5 w-3.5" />
+                  Abrir Link Externo da Vaga
+                </a>
+              </div>
+            )}
+
+            <div className="space-y-2 pt-2 border-t border-slate-200/80 dark:border-slate-800">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
+                  Descrição da Vaga
+                </span>
+                <button
+                  type="button"
+                  onClick={onGoToVagas}
+                  className="text-[11px] font-bold text-[#ea580c] hover:underline cursor-pointer"
+                >
+                  Gerenciar Vagas
+                </button>
+              </div>
+              <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50 p-3.5 text-xs text-slate-700 dark:text-slate-300 leading-relaxed whitespace-pre-line min-h-[110px]">
+                {vagaAtiva.descricao_vaga && vagaAtiva.descricao_vaga.trim()
+                  ? vagaAtiva.descricao_vaga
+                  : "Nenhuma descrição detalhada cadastrada para esta vaga."}
+              </div>
+            </div>
+          </Card>
+
+          {/* Coluna Direita: Perfis Dominantes & Skills do Processo (Visualização e Edição) */}
+          <Card className="lg:col-span-7 p-5 space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 dark:border-slate-800 pb-3">
+              <div>
+                <h2 className="text-sm font-extrabold uppercase tracking-wider text-slate-800 dark:text-slate-100">
+                  Perfis Dominantes & Skills do Processo
+                </h2>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  {isEditingDetalhes
+                    ? "Selecione ou adicione os Perfis Dominantes e Skills abaixo e clique em Salvar para refazer o Ranking e recalcular o Short List."
+                    : "Parâmetros comportamentais utilizados para ranquear candidatos e calcular o Short List deste processo."}
+                </p>
+              </div>
+              {!isEditingDetalhes && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="border-[#ea580c]/40 text-[#ea580c] hover:bg-[#ea580c]/10 font-bold text-xs"
+                  onClick={handleStartEditingDetalhes}
+                >
+                  <Pencil className="h-3.5 w-3.5" />
+                  Editar Perfis e Skills
+                </Button>
+              )}
+            </div>
+
+            {!isEditingDetalhes ? (
+              <div className="space-y-4">
+                <div className="space-y-2">
+                  <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 block">
+                    KAN Dominante / Ideal
+                  </span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {(vagaAtiva.kan_ideal || []).length > 0 ? (
+                      vagaAtiva.kan_ideal.map((k) => (
+                        <Badge key={k} variant="purple" className="px-3 py-1 text-xs">
+                          KAN: {k}
+                        </Badge>
+                      ))
+                    ) : (
+                      <span className="text-xs text-slate-400 italic">
+                        Nenhum KAN específico definido
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                <div className="space-y-2 pt-3 border-t border-slate-100 dark:border-slate-800/80">
+                  <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 block">
+                    Perfis Dominantes do Processo
+                  </span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {(vagaAtiva.perfis_ideais || []).length > 0 ? (
+                      vagaAtiva.perfis_ideais.map((pf) => (
+                        <Badge
+                          key={pf}
+                          variant="orange"
+                          className="px-3 py-1 text-xs font-bold"
+                        >
+                          {pf}
+                        </Badge>
+                      ))
+                    ) : (
+                      <span className="text-xs text-slate-400 italic">
+                        Nenhum perfil dominante selecionado — clique em Editar para definir
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                <div className="space-y-2 pt-3 border-t border-slate-100 dark:border-slate-800/80">
+                  <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 block">
+                    Skills do Processo (Soft Skills)
+                  </span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {(vagaAtiva.soft_skills_ideais || []).length > 0 ? (
+                      (vagaAtiva.soft_skills_ideais || []).map((sk) => (
+                        <Badge
+                          key={sk}
+                          variant="outline"
+                          className="border-amber-300/70 bg-amber-50/80 dark:bg-amber-950/30 text-amber-900 dark:text-amber-200 px-2.5 py-1 text-xs font-semibold"
+                        >
+                          {sk}
+                        </Badge>
+                      ))
+                    ) : (
+                      <span className="text-xs text-slate-400 italic">
+                        Nenhuma skill selecionada — clique em Editar para definir
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                {((vagaAtiva.categorias_ideais || []).length > 0 ||
+                  (vagaAtiva.qualidades_ideais || []).length > 0) && (
+                  <div className="space-y-2 pt-3 border-t border-slate-100 dark:border-slate-800/80">
+                    <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 block">
+                      Categorias & Qualidades Complementares
+                    </span>
+                    <div className="flex flex-wrap gap-1.5">
+                      {(vagaAtiva.categorias_ideais || []).map((c) => (
+                        <Badge key={`cat-${c}`} variant="secondary" className="text-xs">
+                          {c}
+                        </Badge>
+                      ))}
+                      {(vagaAtiva.qualidades_ideais || []).map((q) => (
+                        <Badge key={`qual-${q}`} variant="outline" className="text-xs">
+                          {q}
+                        </Badge>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            ) : (
+              /* MODO EDIÇÃO DE PERFIS DOMINANTES & SKILLS */
+              <div className="space-y-4 rounded-xl border-2 border-[#ea580c]/30 bg-orange-50/30 dark:bg-slate-900/60 p-4">
+                <div className="space-y-2">
+                  <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-200 block">
+                    KAN Dominante / Ideal
+                  </span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {KAN_OPCOES.map((opt) => {
+                      const active = editKans.includes(opt);
+                      return (
+                        <button
+                          key={opt}
+                          type="button"
+                          onClick={() =>
+                            handleToggleDraftItem(editKans, setEditKans, opt)
+                          }
+                          className={`rounded-lg border px-3 py-1.5 text-xs font-bold transition cursor-pointer ${
+                            active
+                              ? "bg-[#18345B] text-white border-[#18345B] shadow-xs"
+                              : "border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:border-[#18345B]"
+                          }`}
+                        >
+                          {active ? `✓ ${opt}` : opt}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="space-y-2 pt-3 border-t border-slate-200/70 dark:border-slate-800">
+                  <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-200 block">
+                    Perfis Dominantes do Processo ({editPerfis.length} selecionado(s))
+                  </span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {todasPerfisOpcoesDetalhes.map((opt) => {
+                      const active = editPerfis.includes(opt);
+                      return (
+                        <button
+                          key={opt}
+                          type="button"
+                          onClick={() =>
+                            handleToggleDraftItem(editPerfis, setEditPerfis, opt)
+                          }
+                          className={`rounded-lg border px-3 py-1.5 text-xs font-bold transition cursor-pointer ${
+                            active
+                              ? "bg-[#ea580c] text-white border-[#ea580c] shadow-xs"
+                              : "border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:border-[#ea580c]"
+                          }`}
+                        >
+                          {active ? `✓ ${opt}` : opt}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="space-y-2 pt-3 border-t border-slate-200/70 dark:border-slate-800">
+                  <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-200 block">
+                    Skills do Processo ({editSkills.length} selecionada(s))
+                  </span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {todasSkillsOpcoesDetalhes.map((opt) => {
+                      const active = editSkills.includes(opt);
+                      return (
+                        <button
+                          key={opt}
+                          type="button"
+                          onClick={() =>
+                            handleToggleDraftItem(editSkills, setEditSkills, opt)
+                          }
+                          className={`rounded-lg border px-2.5 py-1 text-xs font-semibold transition cursor-pointer ${
+                            active
+                              ? "bg-amber-600 text-white border-amber-600 shadow-xs"
+                              : "border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:border-amber-600"
+                          }`}
+                        >
+                          {active ? `✓ ${opt}` : opt}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div className="flex items-center gap-2 pt-2 max-w-md">
+                    <Input
+                      value={novaEditSkill}
+                      onChange={(e) => setNovaEditSkill(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          const v = novaEditSkill.trim();
+                          if (v && !editSkills.includes(v)) {
+                            setEditSkills((prev) => [...prev, v]);
+                          }
+                          setNovaEditSkill("");
+                        }
+                      }}
+                      placeholder="Adicionar nova Skill ao processo..."
+                      className="h-9 text-xs bg-white dark:bg-slate-900"
+                    />
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        const v = novaEditSkill.trim();
+                        if (v && !editSkills.includes(v)) {
+                          setEditSkills((prev) => [...prev, v]);
+                        }
+                        setNovaEditSkill("");
+                      }}
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      Adicionar
+                    </Button>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-end gap-2 pt-3 border-t border-slate-200/80 dark:border-slate-800">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={handleCancelEditingDetalhes}
+                    disabled={isSavingDetalhes}
+                  >
+                    Cancelar
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
+                    onClick={() => void handleSalvarDetalhesProcesso()}
+                    disabled={isSavingDetalhes}
+                  >
+                    {isSavingDetalhes ? (
+                      <>
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        Salvando e Recalculando...
+                      </>
+                    ) : (
+                      <>
+                        <Save className="h-3.5 w-3.5" />
+                        Salvar e Recalcular Ranking / Short List
+                      </>
+                    )}
+                  </Button>
+                </div>
+              </div>
+            )}
+
+            {/* Prévia ao vivo do Shortlist Consolidado atual */}
+            <div className="space-y-2.5 pt-3 border-t border-slate-200/80 dark:border-slate-800">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
+                  Resumo Atual do Short List Consolidado (Top 5)
+                </span>
+                {(loadingMatch || loadingHarmonia) && (
+                  <span className="inline-flex items-center gap-1.5 text-[11px] text-[#ea580c] font-semibold">
+                    <Loader2 className="h-3 w-3 animate-spin" />
+                    Recalculando pontuações...
+                  </span>
+                )}
+              </div>
+
+              {shortlistFinalOrdenada.length === 0 ? (
+                <p className="text-xs text-slate-400 italic">
+                  Nenhum talento disponível para cálculo no momento.
+                </p>
+              ) : (
+                <div className="divide-y divide-slate-100 dark:divide-slate-800 rounded-xl border border-slate-200/80 dark:border-slate-800 overflow-hidden text-xs">
+                  {shortlistFinalOrdenada.slice(0, 5).map((item, idx) => {
+                    const tier = getHeatTierStyle(item.rankingPts);
+                    return (
+                      <div
+                        key={item.talento.id}
+                        className="flex items-center justify-between gap-2 px-3.5 py-2.5 bg-white dark:bg-slate-900/40"
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="font-extrabold text-slate-600 dark:text-slate-300 w-6">
+                            {idx + 1}º
+                          </span>
+                          <div className="min-w-0">
+                            <div className="font-bold text-slate-900 dark:text-white truncate">
+                              {item.talento.nome}
+                            </div>
+                            <div className="text-[11px] text-slate-500 truncate">
+                              KAN {item.talento.kan_nome} •{" "}
+                              {item.talento.perfis_lista.slice(0, 2).join(", ")}
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-2 shrink-0">
+                          <span
+                            className="rounded-md px-2 py-0.5 text-[11px] font-extrabold"
+                            style={{
+                              backgroundColor: tier.bg,
+                              color: tier.text,
+                            }}
+                          >
+                            {item.rankingPts} pts Ranking
+                          </span>
+                          {temGrupoAssociado && (
+                            <span className="text-[11px] font-bold text-[#ea580c]">
+                              +{item.harmoniaPts} Harmonia
+                            </span>
+                          )}
+                          <span className="rounded-md bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 px-2 py-0.5 text-[11px] font-extrabold">
+                            {item.totalCombinadoPts} pts
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </Card>
+        </div>
       </div>
     );
   }
@@ -1288,8 +2187,16 @@ export function ProcessoSeletivoView({
             <Button
               variant="outline"
               size="sm"
-              onClick={() => setCustomizeOpen(!customizeOpen)}
+              onClick={() => handleOpenDetalhes(vagaAtiva.id)}
               className="ml-1"
+            >
+              <FileText className="h-3.5 w-3.5" />
+              Detalhes
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setCustomizeOpen(!customizeOpen)}
             >
               <SlidersHorizontal className="h-3.5 w-3.5" />
               Requisitos / IA
