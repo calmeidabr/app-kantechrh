@@ -23,6 +23,7 @@ import {
   Server,
   Triangle,
   KeyRound,
+  ChevronDown,
 } from "lucide-react";
 import {
   Card,
@@ -61,6 +62,96 @@ export type AdminTabId =
   | "estudos"
   | "usuarios_saas"
   | "soft_skills_banners";
+
+interface OfficialSaasPlanInfo {
+  tier: string;
+  nome: string;
+  preco: string;
+  maxUsuarios: number;
+  maxTalentos: number;
+  maxEquipes: number;
+  maxProcessos: number;
+  duracao: string;
+  destaque?: boolean;
+  manualLiberado?: boolean;
+}
+
+const OFFICIAL_SAAS_PLANS: OfficialSaasPlanInfo[] = [
+  {
+    tier: "free",
+    nome: "FREE",
+    preco: "Grátis",
+    maxUsuarios: 1,
+    maxTalentos: 5,
+    maxEquipes: 1,
+    maxProcessos: 1,
+    duracao: "12 meses",
+    manualLiberado: true,
+  },
+  {
+    tier: "start",
+    nome: "START",
+    preco: "R$ 178/mês",
+    maxUsuarios: 1,
+    maxTalentos: 10,
+    maxEquipes: 3,
+    maxProcessos: 3,
+    duracao: "12 meses",
+  },
+  {
+    tier: "intermediario",
+    nome: "INTERMEDIÁRIO",
+    preco: "R$ 358/mês",
+    maxUsuarios: 3,
+    maxTalentos: 50,
+    maxEquipes: 10,
+    maxProcessos: 10,
+    duracao: "12 meses",
+  },
+  {
+    tier: "business",
+    nome: "BUSINESS",
+    preco: "R$ 718/mês",
+    maxUsuarios: 10,
+    maxTalentos: 100,
+    maxEquipes: 30,
+    maxProcessos: 30,
+    duracao: "12 meses",
+    destaque: true,
+  },
+  {
+    tier: "pro",
+    nome: "PRO",
+    preco: "R$ 1.978/mês",
+    maxUsuarios: 15,
+    maxTalentos: 300,
+    maxEquipes: 70,
+    maxProcessos: 50,
+    duracao: "12 meses",
+  },
+  {
+    tier: "alta_performance",
+    nome: "ALTA PERFORMANCE",
+    preco: "R$ 2.590/mês",
+    maxUsuarios: 15,
+    maxTalentos: 700,
+    maxEquipes: 100,
+    maxProcessos: 75,
+    duracao: "12 meses",
+  },
+];
+
+function getOfficialPlanByTier(rawTier?: string | null): OfficialSaasPlanInfo {
+  const norm = String(rawTier || "free")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim()
+    .replace(/[\s-]+/g, "_");
+  return (
+    OFFICIAL_SAAS_PLANS.find((p) => p.tier === norm) || OFFICIAL_SAAS_PLANS[0]
+  );
+}
 
 const EIXOS_COMPORTAMENTAIS = [
   "Liderança",
@@ -285,107 +376,139 @@ export function PainelControleView({
       empresa: string;
       status: string;
       tenant_id?: string;
+      tenant_name?: string;
+      plano?: string;
+      plano_label?: string;
     }[]
-  >([
-    {
-      id: "00000000-0000-0000-0000-000000000001",
-      usuario: "adminkan",
-      nome: "Admin Master KAN",
-      email: "adminkan@mundokan.com.br",
-      direito: "admin master",
-      empresa: "Mundo Kan",
-      status: "Ativo",
-    },
-    {
-      id: "4fa2f0bf-8be3-4e28-9283-0e0621e43766",
-      usuario: "cristiano.correabr7",
-      nome: "Cristiano Correa",
-      email: "cristiano.correabr7@gmail.com",
-      direito: "Editor",
-      empresa: "Mundo Kan",
-      status: "Ativo",
-    },
-    {
-      id: "3df0fb2a-e8b9-4073-8484-b1750fdca0c0",
-      usuario: "cristiano.almeidabr",
-      nome: "Cristiano Almeida",
-      email: "cristiano.almeidabr@gmail.com",
-      direito: "Comum",
-      empresa: "Cristiano Teste",
-      status: "Ativo",
-    },
-  ]);
+  >([]);
 
   const [tenantsReal, setTenantsReal] = useState<
     {
       id: string;
       nome_empresa: string;
+      slug?: string;
       plan_tier: string;
+      plan_label: string;
       max_users: number;
-      max_maps: number;
+      max_talentos: number;
+      max_equipes: number;
+      max_processos: number;
+      active_users_count: number;
       subscription_status: string;
     }[]
   >([]);
+
+  const [showNewTenantForm, setShowNewTenantForm] = useState(false);
+  const [newTenantName, setNewTenantName] = useState("");
+  const [newTenantTier, setNewTenantTier] = useState("free");
+  const [creatingTenant, setCreatingTenant] = useState(false);
+  const [tenantActionFeedback, setTenantActionFeedback] = useState<{
+    type: "success" | "error";
+    text: string;
+    createdFreeTenantId?: string;
+  } | null>(null);
 
   const [showNewUserForm, setShowNewUserForm] = useState(false);
   const [newUserUsuario, setNewUserUsuario] = useState("");
   const [newUserNome, setNewUserNome] = useState("");
   const [newUserEmail, setNewUserEmail] = useState("");
   const [newUserSenha, setNewUserSenha] = useState("");
-  const [newUserDireito, setNewUserDireito] = useState("Comum");
-  const [newUserEmpresa, setNewUserEmpresa] = useState("Mundo Kan");
+  const [newUserDireito, setNewUserDireito] = useState("Editor");
+  const [newUserTenantId, setNewUserTenantId] = useState("");
+  const [tenantPickerOpen, setTenantPickerOpen] = useState(false);
+  const [savingNewUser, setSavingNewUser] = useState(false);
   const [userActionFeedback, setUserActionFeedback] = useState<string | null>(
     null
   );
+  const [userActionError, setUserActionError] = useState<string | null>(null);
   const [resetPwdUserId, setResetPwdUserId] = useState<string | null>(null);
   const [resetPwdValue, setResetPwdValue] = useState("");
 
-  useEffect(() => {
-    let active = true;
-    async function loadUsuariosSupabase() {
-      try {
-        const res = await fetch("/api/usuarios", { cache: "no-store" });
-        const json = await res.json();
-        if (!active) return;
-        const userRows = Array.isArray(json?.usuarios)
-          ? json.usuarios
-          : Array.isArray(json?.data)
-          ? json.data
-          : [];
-        if (userRows.length > 0) {
-          setUsuariosMock(
-            userRows.map((u: Record<string, unknown>) => ({
-              id: String(u.id || ""),
-              usuario: String(u.usuario || ""),
-              nome: String(u.nome_completo || u.usuario || ""),
-              email: String(u.email || ""),
-              direito: String(u.direitos || "Comum"),
-              empresa: String(u.empresa || "Mundo Kan"),
-              status: String(u.status || "Ativo"),
-              tenant_id: String(u.tenant_id || ""),
-            }))
+  const syncUsuariosAndTenantsFromApi = async (preferredTenantId?: string) => {
+    try {
+      const res = await fetch("/api/usuarios", { cache: "no-store" });
+      const json = await res.json();
+      const userRows = Array.isArray(json?.usuarios)
+        ? json.usuarios
+        : Array.isArray(json?.data)
+        ? json.data
+        : [];
+
+      const mappedUsers = userRows.map((u: Record<string, unknown>) => {
+        const pInfo = getOfficialPlanByTier(String(u.plano || "free"));
+        return {
+          id: String(u.id || ""),
+          usuario: String(u.usuario || ""),
+          nome: String(u.nome_completo || u.usuario || ""),
+          email: String(u.email || ""),
+          direito: String(u.direitos || "Editor"),
+          empresa: String(u.empresa || "Mundo Kan"),
+          status: String(u.status || "Ativo"),
+          tenant_id: String(u.tenant_id || ""),
+          tenant_name: String(u.tenant_name || u.empresa || ""),
+          plano: pInfo.tier,
+          plano_label: String(u.plano_label || pInfo.nome),
+        };
+      });
+      setUsuariosMock(mappedUsers);
+
+      if (Array.isArray(json?.tenants)) {
+        const mappedTenants = json.tenants.map((t: Record<string, unknown>) => {
+          const pInfo = getOfficialPlanByTier(
+            String(t.tier || t.plan_tier || "free")
           );
+          const tUsersArr = Array.isArray(t.usuarios) ? t.usuarios : [];
+          return {
+            id: String(t.id || ""),
+            nome_empresa: String(t.name || t.nome_empresa || "Organização"),
+            slug: String(t.slug || ""),
+            plan_tier: pInfo.tier,
+            plan_label: String(t.plan_label || pInfo.nome),
+            max_users: Number(t.max_users ?? pInfo.maxUsuarios),
+            max_talentos: Number(t.max_talentos ?? pInfo.maxTalentos),
+            max_equipes: Number(t.max_equipes ?? pInfo.maxEquipes),
+            max_processos: Number(t.max_processos ?? pInfo.maxProcessos),
+            active_users_count: tUsersArr.length,
+            subscription_status: String(
+              t.status || t.subscription_status || "active"
+            ),
+          };
+        });
+        setTenantsReal(mappedTenants);
+
+        if (preferredTenantId) {
+          setNewUserTenantId(preferredTenantId);
+        } else {
+          setNewUserTenantId((prev) => {
+            if (
+              prev &&
+              mappedTenants.some(
+                (mt: { id: string; plan_tier: string; active_users_count: number; max_users: number }) =>
+                  mt.id === prev &&
+                  mt.plan_tier === "free" &&
+                  mt.active_users_count < mt.max_users
+              )
+            ) {
+              return prev;
+            }
+            const firstAvailableFree = mappedTenants.find(
+              (mt: { id: string; plan_tier: string; active_users_count: number; max_users: number }) =>
+                mt.plan_tier === "free" &&
+                mt.id !== "00000000-0000-0000-0000-000000000000" &&
+                mt.active_users_count < mt.max_users
+            );
+            return firstAvailableFree?.id || "";
+          });
         }
-        if (Array.isArray(json?.tenants)) {
-          setTenantsReal(
-            json.tenants.map((t: Record<string, unknown>) => ({
-              id: String(t.id || ""),
-              nome_empresa: String(t.name || t.nome_empresa || "Mundo Kan"),
-              plan_tier: String(t.tier || t.plan_tier || "alta_performance"),
-              max_users: Number(t.max_users ?? 50),
-              max_maps: Number(t.max_maps ?? 1000),
-              subscription_status: String(t.status || t.subscription_status || "active"),
-            }))
-          );
-        }
-      } catch {
-        // fallback already set
       }
+    } catch {
+      // ignore transient network errors
     }
-    loadUsuariosSupabase();
-    return () => {
-      active = false;
-    };
+  };
+
+  useEffect(() => {
+    syncUsuariosAndTenantsFromApi();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const selectedEquipe = useMemo(
@@ -2514,20 +2637,23 @@ export function PainelControleView({
             {/* Users Management */}
             <Card className="lg:col-span-7">
               <CardHeader className="pb-3">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <CardTitle className="text-base">
                       Gestão de Usuários e Senhas (`public.usuarios` &{" "}
                       `auth.users`)
                     </CardTitle>
                     <CardDescription className="text-xs">
-                      Perfis de permissão sincronizados com o Supabase:{" "}
-                      `admin master`, `Editor`, `Analista`, `Comum`
+                      Criação manual vinculada a um Tenant existente (habilitada
+                      para o plano <strong>FREE</strong>)
                     </CardDescription>
                   </div>
                   <Button
                     size="sm"
-                    onClick={() => setShowNewUserForm((prev) => !prev)}
+                    onClick={() => {
+                      setUserActionError(null);
+                      setShowNewUserForm((prev) => !prev);
+                    }}
                     className="bg-[#18345B] text-xs text-white hover:bg-[#18345B]/90"
                   >
                     <Plus className="mr-1.5 h-3.5 w-3.5" />
@@ -2542,10 +2668,21 @@ export function PainelControleView({
                   </div>
                 )}
 
+                {userActionError && (
+                  <div className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs font-medium text-rose-700 dark:text-rose-300">
+                    {userActionError}
+                  </div>
+                )}
+
                 {showNewUserForm && (
                   <div className="space-y-3 rounded-xl border border-[#18345B]/30 bg-muted/20 p-4">
-                    <div className="text-xs font-bold uppercase tracking-wider text-[#18345B] dark:text-blue-300">
-                      Cadastrar Novo Usuário no Supabase
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="text-xs font-bold uppercase tracking-wider text-[#18345B] dark:text-blue-300">
+                        Cadastrar Novo Usuário Manualmente
+                      </div>
+                      <Badge className="bg-emerald-600 text-[10px] text-white">
+                        Somente Plano FREE
+                      </Badge>
                     </div>
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                       <div>
@@ -2572,7 +2709,7 @@ export function PainelControleView({
                       </div>
                       <div>
                         <label className="mb-1 block text-[11px] font-semibold">
-                          E-mail
+                          E-mail de Login
                         </label>
                         <Input
                           type="email"
@@ -2603,73 +2740,252 @@ export function PainelControleView({
                           onChange={(e) => setNewUserDireito(e.target.value)}
                           className="h-8 w-full rounded-md border bg-background px-2 text-xs"
                         >
-                          <option value="admin master">admin master</option>
-                          <option value="Editor">Editor</option>
+                          <option value="Editor">Editor (Padrão Empresa)</option>
                           <option value="Analista">Analista</option>
                           <option value="Comum">Comum</option>
                         </select>
                       </div>
-                      <div>
+
+                      {/* Botão de Seleção de Tenant Existente */}
+                      <div className="relative">
                         <label className="mb-1 block text-[11px] font-semibold">
-                          Empresa (Tenant)
+                          Tenant (Vincular ao Plano)
                         </label>
-                        <Input
-                          value={newUserEmpresa}
-                          onChange={(e) => setNewUserEmpresa(e.target.value)}
-                          placeholder="Mundo Kan"
-                          className="h-8 text-xs"
-                        />
+                        {(() => {
+                          const selectedTen = tenantsReal.find(
+                            (t) => t.id === newUserTenantId
+                          );
+                          return (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setTenantPickerOpen((prev) => !prev)
+                                }
+                                className="flex h-8 w-full items-center justify-between gap-2 rounded-md border bg-background px-2.5 text-left text-xs font-medium shadow-2xs transition-colors hover:border-[#18345B]"
+                              >
+                                <span className="flex min-w-0 items-center gap-1.5 truncate">
+                                  <Building2 className="h-3.5 w-3.5 shrink-0 text-[#18345B] dark:text-blue-400" />
+                                  {selectedTen ? (
+                                    <>
+                                      <span className="truncate font-semibold">
+                                        {selectedTen.nome_empresa}
+                                      </span>
+                                      <span className="shrink-0 rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-bold uppercase text-emerald-700 dark:text-emerald-300">
+                                        {selectedTen.plan_label}
+                                      </span>
+                                    </>
+                                  ) : (
+                                    <span className="truncate text-muted-foreground">
+                                      Selecionar Tenant (Plano FREE)...
+                                    </span>
+                                  )}
+                                </span>
+                                <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                              </button>
+
+                              {tenantPickerOpen && (
+                                <div className="absolute left-0 right-0 z-50 mt-1 max-h-64 overflow-y-auto rounded-xl border bg-background p-1.5 shadow-xl">
+                                  <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                                    Tenants Existentes (`public.tenants`)
+                                  </div>
+                                  {tenantsReal.filter(
+                                    (t) =>
+                                      t.id !==
+                                      "00000000-0000-0000-0000-000000000000"
+                                  ).length === 0 ? (
+                                    <div className="px-2.5 py-2 text-xs text-muted-foreground">
+                                      Nenhum Tenant cadastrado ainda. Crie um
+                                      Tenant ao lado primeiro.
+                                    </div>
+                                  ) : (
+                                    tenantsReal
+                                      .filter(
+                                        (t) =>
+                                          t.id !==
+                                          "00000000-0000-0000-0000-000000000000"
+                                      )
+                                      .map((ten) => {
+                                        const isFree = ten.plan_tier === "free";
+                                        const hasSlot =
+                                          ten.active_users_count <
+                                          ten.max_users;
+                                        const selectable = isFree && hasSlot;
+                                        const isChosen =
+                                          newUserTenantId === ten.id;
+
+                                        return (
+                                          <button
+                                            key={ten.id}
+                                            type="button"
+                                            disabled={!selectable}
+                                            onClick={() => {
+                                              if (!selectable) return;
+                                              setNewUserTenantId(ten.id);
+                                              setTenantPickerOpen(false);
+                                              setUserActionError(null);
+                                            }}
+                                            className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-xs transition-colors ${
+                                              isChosen
+                                                ? "bg-[#18345B]/10 font-semibold text-[#18345B] dark:bg-blue-500/20 dark:text-blue-200"
+                                                : selectable
+                                                ? "hover:bg-muted"
+                                                : "cursor-not-allowed opacity-55"
+                                            }`}
+                                          >
+                                            <div className="min-w-0">
+                                              <div className="truncate font-semibold">
+                                                {ten.nome_empresa}
+                                              </div>
+                                              <div className="text-[10px] text-muted-foreground">
+                                                {!isFree
+                                                  ? `Plano ${ten.plan_label} • Criação manual restrita ao FREE`
+                                                  : hasSlot
+                                                  ? `${ten.active_users_count}/${ten.max_users} usuário • Disponível`
+                                                  : `${ten.active_users_count}/${ten.max_users} usuário • Limite FREE em uso`}
+                                              </div>
+                                            </div>
+                                            <Badge
+                                              className={
+                                                isFree && hasSlot
+                                                  ? "shrink-0 bg-emerald-600 text-[10px] text-white"
+                                                  : "shrink-0 bg-slate-500 text-[10px] text-white"
+                                              }
+                                            >
+                                              {ten.plan_label}
+                                            </Badge>
+                                          </button>
+                                        );
+                                      })
+                                  )}
+                                  <div className="mt-1 border-t pt-1">
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setTenantPickerOpen(false);
+                                        setNewTenantTier("free");
+                                        setShowNewTenantForm(true);
+                                      }}
+                                      className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-[#ea580c]/10 px-2.5 py-1.5 text-[11px] font-bold text-[#ea580c] hover:bg-[#ea580c]/20"
+                                    >
+                                      <Plus className="h-3.5 w-3.5" />
+                                      Criar Novo Tenant FREE
+                                    </button>
+                                  </div>
+                                </div>
+                              )}
+                            </>
+                          );
+                        })()}
                       </div>
                     </div>
+
+                    {/* Resumo dos Direitos do Plano que o Usuário Receberá ao Logar */}
+                    {(() => {
+                      const chosenTen = tenantsReal.find(
+                        (t) => t.id === newUserTenantId
+                      );
+                      if (!chosenTen) {
+                        return (
+                          <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-800 dark:text-amber-300">
+                            Crie um novo Tenant no plano <strong>FREE</strong>{" "}
+                            (no card ao lado) ou selecione um Tenant FREE
+                            disponível no botão acima para habilitar o cadastro.
+                          </div>
+                        );
+                      }
+                      const pInfo = getOfficialPlanByTier(chosenTen.plan_tier);
+                      return (
+                        <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-[11px] text-emerald-800 dark:text-emerald-200">
+                          <strong>
+                            Direitos liberados no login ({chosenTen.nome_empresa}{" "}
+                            • Plano {pInfo.nome}):
+                          </strong>{" "}
+                          {pInfo.maxUsuarios} usuário • até {pInfo.maxTalentos}{" "}
+                          colaboradores/candidatos • {pInfo.maxEquipes} equipe
+                          mapeada • {pInfo.maxProcessos} processo seletivo/ano.
+                        </div>
+                      );
+                    })()}
+
                     <div className="flex justify-end gap-2 pt-1">
                       <Button
                         size="sm"
+                        disabled={savingNewUser}
                         onClick={async () => {
+                          setUserActionError(null);
+                          setUserActionFeedback(null);
+
                           if (!newUserUsuario.trim() && !newUserEmail.trim()) {
+                            setUserActionError(
+                              "Informe o login de usuário ou o e-mail."
+                            );
                             return;
                           }
-                          if (newUserSenha.trim().length < 8) {
-                            alert("Informe uma senha com no mínimo 8 caracteres.");
+                          if (!newUserEmail.trim() || !newUserEmail.includes("@")) {
+                            setUserActionError(
+                              "Informe um e-mail válido para autenticação."
+                            );
                             return;
                           }
+                          if (newUserSenha.trim().length < 6) {
+                            setUserActionError(
+                              "Informe uma senha com no mínimo 6 caracteres."
+                            );
+                            return;
+                          }
+                          if (!newUserTenantId) {
+                            setUserActionError(
+                              "Selecione um Tenant existente do plano FREE no botão Tenant."
+                            );
+                            return;
+                          }
+
+                          const chosenTenant = tenantsReal.find(
+                            (t) => t.id === newUserTenantId
+                          );
+                          if (chosenTenant && chosenTenant.plan_tier !== "free") {
+                            setUserActionError(
+                              "Por enquanto, só é permitido criar usuários manualmente para o plano FREE."
+                            );
+                            return;
+                          }
+
+                          setSavingNewUser(true);
                           try {
                             const res = await fetch("/api/usuarios", {
                               method: "POST",
                               headers: { "Content-Type": "application/json" },
                               body: JSON.stringify({
+                                action: "create-user",
                                 usuario:
                                   newUserUsuario.trim() ||
-                                  newUserEmail.split("@")[0],
+                                  newUserEmail.trim().split("@")[0],
                                 nome_completo:
-                                  newUserNome.trim() || newUserUsuario.trim(),
-                                email: newUserEmail.trim(),
+                                  newUserNome.trim() ||
+                                  newUserUsuario.trim() ||
+                                  newUserEmail.trim().split("@")[0],
+                                email: newUserEmail.trim().toLowerCase(),
                                 senha: newUserSenha.trim(),
                                 direitos: newUserDireito,
-                                empresa: newUserEmpresa.trim() || "Mundo Kan",
+                                tenant_id: newUserTenantId,
+                                empresa:
+                                  chosenTenant?.nome_empresa.replace(
+                                    /\s+workspace$/i,
+                                    ""
+                                  ) || "Workspace",
                               }),
                             });
                             const json = await res.json();
-                            if (json?.success && json.data) {
-                              setUsuariosMock((prev) => [
-                                ...prev,
-                                {
-                                  id: String(json.data.id),
-                                  usuario: String(json.data.usuario),
-                                  nome: String(
-                                    json.data.nome_completo || json.data.usuario
-                                  ),
-                                  email: String(json.data.email || ""),
-                                  direito: String(
-                                    json.data.direitos || newUserDireito
-                                  ),
-                                  empresa: String(
-                                    json.data.empresa || newUserEmpresa
-                                  ),
-                                  status: "Ativo",
-                                },
-                              ]);
+                            const created = json?.usuario || json?.data;
+                            if (res.ok && json?.success && created) {
+                              await syncUsuariosAndTenantsFromApi();
                               setUserActionFeedback(
-                                `Usuário ${json.data.usuario} criado e sincronizado com o Supabase!`
+                                `Usuário "${created.usuario}" criado com sucesso no Tenant "${
+                                  chosenTenant?.nome_empresa || created.empresa
+                                }" (Plano FREE)! Ao fazer login com "${
+                                  created.email || created.usuario
+                                }", os direitos do plano já estarão ativos.`
                               );
                               setShowNewUserForm(false);
                               setNewUserUsuario("");
@@ -2677,19 +2993,21 @@ export function PainelControleView({
                               setNewUserEmail("");
                               setNewUserSenha("");
                             } else {
-                              setUserActionFeedback(
+                              setUserActionError(
                                 json?.error || "Erro ao criar usuário."
                               );
                             }
                           } catch {
-                            setUserActionFeedback(
+                            setUserActionError(
                               "Erro de conexão ao salvar usuário."
                             );
+                          } finally {
+                            setSavingNewUser(false);
                           }
                         }}
                         className="bg-[#ea580c] text-xs text-white hover:bg-[#ea580c]/90"
                       >
-                        Salvar no Supabase
+                        {savingNewUser ? "Salvando..." : "Salvar no Supabase"}
                       </Button>
                     </div>
                   </div>
@@ -2710,7 +3028,7 @@ export function PainelControleView({
                       type="password"
                       value={resetPwdValue}
                       onChange={(e) => setResetPwdValue(e.target.value)}
-                      placeholder="Digite a nova senha"
+                      placeholder="Mínimo 6 caracteres"
                       className="h-8 w-48 text-xs"
                     />
                     <Button
@@ -2719,7 +3037,13 @@ export function PainelControleView({
                         const target = usuariosMock.find(
                           (item) => item.id === resetPwdUserId
                         );
-                        if (!target || !resetPwdValue.trim()) return;
+                        if (!target || resetPwdValue.trim().length < 6) {
+                          setUserActionError(
+                            "A nova senha deve ter no mínimo 6 caracteres."
+                          );
+                          return;
+                        }
+                        setUserActionError(null);
                         try {
                           const res = await fetch("/api/usuarios", {
                             method: "POST",
@@ -2727,22 +3051,29 @@ export function PainelControleView({
                             body: JSON.stringify({
                               action: "update-password",
                               id: target.id,
+                              userId: target.id,
                               usuario: target.usuario,
                               newPassword: resetPwdValue.trim(),
                             }),
                           });
                           const json = await res.json();
-                          setUserActionFeedback(
-                            json?.message ||
-                              `Senha de ${target.nome} atualizada com sucesso!`
-                          );
+                          if (res.ok && json?.success) {
+                            setUserActionFeedback(
+                              json?.message ||
+                                `Senha de ${target.nome} atualizada com sucesso!`
+                            );
+                            setResetPwdUserId(null);
+                            setResetPwdValue("");
+                          } else {
+                            setUserActionError(
+                              json?.error || "Não foi possível alterar a senha."
+                            );
+                          }
                         } catch {
-                          setUserActionFeedback(
-                            `Senha de ${target.nome} atualizada!`
+                          setUserActionError(
+                            "Erro de conexão ao alterar a senha."
                           );
                         }
-                        setResetPwdUserId(null);
-                        setResetPwdValue("");
                       }}
                       className="h-8 bg-[#ea580c] text-xs text-white hover:bg-[#ea580c]/90"
                     >
@@ -2767,194 +3098,433 @@ export function PainelControleView({
                     <thead className="bg-muted/60 text-[11px] uppercase text-muted-foreground">
                       <tr>
                         <th className="px-3 py-2">Usuário / Login</th>
-                        <th className="px-2 py-2">Empresa (Tenant)</th>
+                        <th className="px-2 py-2">Tenant & Plano</th>
                         <th className="px-2 py-2">Direito</th>
                         <th className="px-2 py-2 text-right">Senha</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y">
-                      {usuariosMock.map((u) => (
-                        <tr key={u.id} className="hover:bg-muted/30">
-                          <td className="px-3 py-2.5">
-                            <div className="font-bold">
-                              {u.nome}{" "}
-                              {u.usuario && (
-                                <span className="font-mono text-[10px] font-normal text-muted-foreground">
-                                  (@{u.usuario})
-                                </span>
-                              )}
-                            </div>
-                            <div className="text-[11px] text-muted-foreground">
-                              {u.email}
-                            </div>
-                          </td>
-                          <td className="px-2 py-2.5">{u.empresa}</td>
-                          <td className="px-2 py-2.5">
-                            <select
-                              value={u.direito}
-                              onChange={async (e) => {
-                                const val = e.target.value;
-                                setUsuariosMock((prev) =>
-                                  prev.map((item) =>
-                                    item.id === u.id
-                                      ? { ...item, direito: val }
-                                      : item
-                                  )
-                                );
-                                try {
-                                  await fetch("/api/usuarios", {
-                                    method: "POST",
-                                    headers: {
-                                      "Content-Type": "application/json",
-                                    },
-                                    body: JSON.stringify({
-                                      id: u.id,
-                                      usuario: u.usuario || u.nome,
-                                      nome_completo: u.nome,
-                                      email: u.email,
-                                      direitos: val,
-                                      empresa: u.empresa,
-                                      status: u.status,
-                                    }),
-                                  });
-                                  setUserActionFeedback(
-                                    `Permissão de ${u.nome} alterada para "${val}" no Supabase.`
+                      {usuariosMock.map((u) => {
+                        const planLabel =
+                          u.plano_label ||
+                          getOfficialPlanByTier(u.plano).nome;
+                        return (
+                          <tr key={u.id} className="hover:bg-muted/30">
+                            <td className="px-3 py-2.5">
+                              <div className="font-bold">
+                                {u.nome}{" "}
+                                {u.usuario && (
+                                  <span className="font-mono text-[10px] font-normal text-muted-foreground">
+                                    (@{u.usuario})
+                                  </span>
+                                )}
+                              </div>
+                              <div className="text-[11px] text-muted-foreground">
+                                {u.email}
+                              </div>
+                            </td>
+                            <td className="px-2 py-2.5">
+                              <div className="font-semibold">
+                                {u.tenant_name || u.empresa}
+                              </div>
+                              <Badge
+                                variant="outline"
+                                className="mt-0.5 text-[10px] font-bold uppercase"
+                              >
+                                Plano {planLabel}
+                              </Badge>
+                            </td>
+                            <td className="px-2 py-2.5">
+                              <select
+                                value={u.direito}
+                                onChange={async (e) => {
+                                  const val = e.target.value;
+                                  setUsuariosMock((prev) =>
+                                    prev.map((item) =>
+                                      item.id === u.id
+                                        ? { ...item, direito: val }
+                                        : item
+                                    )
                                   );
-                                } catch {
-                                  // ignore
-                                }
-                              }}
-                              className="h-7 rounded border bg-background px-2 text-xs font-semibold"
-                            >
-                              <option value="admin master">admin master</option>
-                              <option value="Editor">Editor</option>
-                              <option value="Analista">Analista</option>
-                              <option value="Comum">Comum</option>
-                            </select>
-                          </td>
-                          <td className="px-2 py-2.5 text-right">
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              onClick={() => {
-                                setResetPwdUserId(u.id);
-                                setResetPwdValue("");
-                              }}
-                              className="h-7 text-[11px] text-[#ea580c]"
-                            >
-                              Alterar Senha
-                            </Button>
-                          </td>
-                        </tr>
-                      ))}
+                                  try {
+                                    await fetch("/api/usuarios", {
+                                      method: "POST",
+                                      headers: {
+                                        "Content-Type": "application/json",
+                                      },
+                                      body: JSON.stringify({
+                                        id: u.id,
+                                        usuario: u.usuario || u.nome,
+                                        nome_completo: u.nome,
+                                        email: u.email,
+                                        direitos: val,
+                                        empresa: u.empresa,
+                                        tenant_id: u.tenant_id,
+                                        status: u.status,
+                                      }),
+                                    });
+                                    setUserActionFeedback(
+                                      `Permissão de ${u.nome} alterada para "${val}" no Supabase.`
+                                    );
+                                  } catch {
+                                    // ignore
+                                  }
+                                }}
+                                className="h-7 rounded border bg-background px-2 text-xs font-semibold"
+                              >
+                                <option value="admin master">
+                                  admin master
+                                </option>
+                                <option value="Editor">Editor</option>
+                                <option value="Analista">Analista</option>
+                                <option value="Comum">Comum</option>
+                              </select>
+                            </td>
+                            <td className="px-2 py-2.5 text-right">
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => {
+                                  setResetPwdUserId(u.id);
+                                  setResetPwdValue("");
+                                }}
+                                className="h-7 text-[11px] text-[#ea580c]"
+                              >
+                                Alterar Senha
+                              </Button>
+                            </td>
+                          </tr>
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>
               </CardContent>
             </Card>
 
-            {/* Planos SaaS & Empresas */}
+            {/* Tenants Ativos & Planos SaaS */}
             <Card className="lg:col-span-5">
               <CardHeader className="pb-3">
-                <CardTitle className="text-base">
-                  Tenants Ativos & Planos SaaS (`public.tenants`)
-                </CardTitle>
-                <CardDescription className="text-xs">
-                  Organizações e limites operacionais sincronizados com o
-                  Supabase
-                </CardDescription>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <CardTitle className="text-base">
+                      Tenants Ativos & Planos SaaS (`public.tenants`)
+                    </CardTitle>
+                    <CardDescription className="text-xs">
+                      Crie um Tenant com o plano compatível e vincule usuários
+                    </CardDescription>
+                  </div>
+                  <Button
+                    size="sm"
+                    onClick={() => {
+                      setTenantActionFeedback(null);
+                      setShowNewTenantForm((prev) => !prev);
+                    }}
+                    className="bg-[#ea580c] text-xs text-white hover:bg-[#ea580c]/90"
+                  >
+                    <Plus className="mr-1.5 h-3.5 w-3.5" />
+                    {showNewTenantForm ? "Fechar" : "Criar Tenant"}
+                  </Button>
+                </div>
               </CardHeader>
-              <CardContent className="space-y-3">
-                {tenantsReal.length > 0 && (
-                  <div className="mb-3 space-y-2 rounded-xl border bg-muted/15 p-3">
-                    <div className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-                      Tenants Cadastrados (`public.tenants`)
-                    </div>
-                    {tenantsReal.map((ten) => (
-                      <div
-                        key={ten.id}
-                        className="flex items-center justify-between rounded-lg border bg-background px-3 py-2 text-xs"
+              <CardContent className="space-y-4">
+                {tenantActionFeedback && (
+                  <div
+                    className={`space-y-2 rounded-lg border px-3 py-2.5 text-xs font-medium ${
+                      tenantActionFeedback.type === "success"
+                        ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                        : "border-rose-500/40 bg-rose-500/10 text-rose-700 dark:text-rose-300"
+                    }`}
+                  >
+                    <div>{tenantActionFeedback.text}</div>
+                    {tenantActionFeedback.createdFreeTenantId && (
+                      <Button
+                        size="sm"
+                        onClick={() => {
+                          setNewUserTenantId(
+                            tenantActionFeedback.createdFreeTenantId || ""
+                          );
+                          setShowNewUserForm(true);
+                          setUserActionError(null);
+                        }}
+                        className="h-7 bg-[#18345B] text-[11px] text-white hover:bg-[#18345B]/90"
                       >
-                        <div>
-                          <div className="font-bold">{ten.nome_empresa}</div>
-                          <div className="text-[10px] text-muted-foreground">
-                            Máx. {ten.max_maps} mapas • {ten.max_users} usuários
-                          </div>
-                        </div>
-                        <Badge className="bg-[#18345B] text-[10px] uppercase text-white">
-                          {ten.plan_tier}
-                        </Badge>
-                      </div>
-                    ))}
+                        <Plus className="mr-1 h-3 w-3" />
+                        Criar Usuário neste Tenant
+                      </Button>
+                    )}
                   </div>
                 )}
 
-                {[
-                  {
-                    nome: "Enterprise",
-                    preco: "R$ 2.490/mês",
-                    maxTalentos: "Ilimitado",
-                    maxEquipes: "Ilimitado",
-                    maxVagas: "Ilimitado",
-                    destaque: true,
-                  },
-                  {
-                    nome: "Business Growth",
-                    preco: "R$ 990/mês",
-                    maxTalentos: "Até 250 talentos",
-                    maxEquipes: "Até 25 equipes",
-                    maxVagas: "Até 15 processos ativos",
-                    destaque: false,
-                  },
-                  {
-                    nome: "Starter RH",
-                    preco: "R$ 490/mês",
-                    maxTalentos: "Até 50 talentos",
-                    maxEquipes: "Até 5 equipes",
-                    maxVagas: "Até 3 processos ativos",
-                    destaque: false,
-                  },
-                ].map((pl) => (
-                  <div
-                    key={pl.nome}
-                    className={`rounded-xl border p-3.5 ${
-                      pl.destaque
-                        ? "border-[#ea580c]/50 bg-[#ea580c]/5"
-                        : "bg-muted/20"
-                    }`}
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="text-sm font-extrabold">{pl.nome}</span>
-                      <Badge
-                        className={
-                          pl.destaque
-                            ? "bg-[#ea580c] text-white"
-                            : "bg-[#18345B] text-white"
-                        }
-                      >
-                        {pl.preco}
-                      </Badge>
+                {showNewTenantForm && (
+                  <div className="space-y-3 rounded-xl border border-[#ea580c]/40 bg-[#ea580c]/5 p-3.5">
+                    <div className="text-xs font-bold uppercase tracking-wider text-[#ea580c]">
+                      Novo Tenant (`public.tenants`)
                     </div>
-                    <div className="mt-2 grid grid-cols-3 gap-2 text-[11px] text-muted-foreground">
+                    <div className="space-y-2.5">
                       <div>
-                        <strong className="block text-foreground">
-                          Talentos
-                        </strong>
-                        {pl.maxTalentos}
+                        <label className="mb-1 block text-[11px] font-semibold">
+                          Nome da Empresa / Tenant
+                        </label>
+                        <Input
+                          value={newTenantName}
+                          onChange={(e) => setNewTenantName(e.target.value)}
+                          placeholder="Ex: Horizonte Engenharia"
+                          className="h-8 bg-background text-xs"
+                        />
                       </div>
                       <div>
-                        <strong className="block text-foreground">
-                          Equipes
-                        </strong>
-                        {pl.maxEquipes}
+                        <label className="mb-1 block text-[11px] font-semibold">
+                          Plano Compatível
+                        </label>
+                        <select
+                          value={newTenantTier}
+                          onChange={(e) => setNewTenantTier(e.target.value)}
+                          className="h-8 w-full rounded-md border bg-background px-2 text-xs font-semibold"
+                        >
+                          {OFFICIAL_SAAS_PLANS.map((pl) => (
+                            <option key={pl.tier} value={pl.tier}>
+                              {pl.nome} — {pl.preco} ({pl.maxUsuarios}{" "}
+                              {pl.maxUsuarios === 1 ? "usuário" : "usuários"} •{" "}
+                              {pl.maxTalentos} talentos • {pl.maxEquipes}{" "}
+                              {pl.maxEquipes === 1 ? "equipe" : "equipes"} •{" "}
+                              {pl.maxProcessos}{" "}
+                              {pl.maxProcessos === 1 ? "processo" : "processos"}
+                              )
+                            </option>
+                          ))}
+                        </select>
                       </div>
-                      <div>
-                        <strong className="block text-foreground">Vagas</strong>
-                        {pl.maxVagas}
+
+                      {(() => {
+                        const selPlan = getOfficialPlanByTier(newTenantTier);
+                        return (
+                          <div className="rounded-lg border bg-background/80 p-2.5 text-[11px] text-muted-foreground">
+                            <span className="font-bold text-foreground">
+                              Direitos do Plano {selPlan.nome}:
+                            </span>{" "}
+                            {selPlan.maxUsuarios}{" "}
+                            {selPlan.maxUsuarios === 1 ? "usuário" : "usuários"}{" "}
+                            • {selPlan.maxTalentos} colaboradores/candidatos •{" "}
+                            {selPlan.maxEquipes}{" "}
+                            {selPlan.maxEquipes === 1
+                              ? "equipe mapeada"
+                              : "equipes mapeadas"}{" "}
+                            • {selPlan.maxProcessos}{" "}
+                            {selPlan.maxProcessos === 1
+                              ? "processo seletivo/ano"
+                              : "processos seletivos/ano"}
+                            .
+                          </div>
+                        );
+                      })()}
+
+                      {newTenantTier !== "free" && (
+                        <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-2.5 py-2 text-[11px] font-medium text-amber-800 dark:text-amber-300">
+                          Atenção: Por enquanto, a criação manual de usuários
+                          está habilitada somente para Tenants do plano{" "}
+                          <strong>FREE</strong>. Planos pagos devem ser
+                          ativados pela assinatura no site.
+                        </div>
+                      )}
+
+                      <div className="flex justify-end gap-2 pt-1">
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => setShowNewTenantForm(false)}
+                          className="h-8 text-xs"
+                        >
+                          Cancelar
+                        </Button>
+                        <Button
+                          size="sm"
+                          disabled={creatingTenant}
+                          onClick={async () => {
+                            if (!newTenantName.trim()) {
+                              setTenantActionFeedback({
+                                type: "error",
+                                text: "Informe o nome da empresa / Tenant.",
+                              });
+                              return;
+                            }
+                            setCreatingTenant(true);
+                            setTenantActionFeedback(null);
+                            try {
+                              const res = await fetch("/api/usuarios", {
+                                method: "POST",
+                                headers: {
+                                  "Content-Type": "application/json",
+                                },
+                                body: JSON.stringify({
+                                  action: "create-tenant",
+                                  name: newTenantName.trim(),
+                                  tier: newTenantTier,
+                                }),
+                              });
+                              const json = await res.json();
+                              if (res.ok && json?.success && json.tenant) {
+                                const createdId = String(json.tenant.id);
+                                const isFree = json.tenant.tier === "free";
+                                await syncUsuariosAndTenantsFromApi(
+                                  isFree ? createdId : undefined
+                                );
+                                setTenantActionFeedback({
+                                  type: "success",
+                                  text: `Tenant "${json.tenant.name}" criado com sucesso no plano ${json.tenant.plan_label}!`,
+                                  createdFreeTenantId: isFree
+                                    ? createdId
+                                    : undefined,
+                                });
+                                setNewTenantName("");
+                                setShowNewTenantForm(false);
+                              } else {
+                                setTenantActionFeedback({
+                                  type: "error",
+                                  text:
+                                    json?.error ||
+                                    "Não foi possível criar o Tenant.",
+                                });
+                              }
+                            } catch {
+                              setTenantActionFeedback({
+                                type: "error",
+                                text: "Erro de conexão ao criar o Tenant.",
+                              });
+                            } finally {
+                              setCreatingTenant(false);
+                            }
+                          }}
+                          className="h-8 bg-[#18345B] text-xs text-white hover:bg-[#18345B]/90"
+                        >
+                          {creatingTenant ? "Criando..." : "Salvar Tenant"}
+                        </Button>
                       </div>
                     </div>
                   </div>
-                ))}
+                )}
+
+                {/* Lista de Tenants Ativos */}
+                <div className="space-y-2 rounded-xl border bg-muted/15 p-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                      Tenants Ativos ({tenantsReal.length})
+                    </span>
+                  </div>
+                  {tenantsReal.length === 0 ? (
+                    <div className="py-3 text-center text-xs text-muted-foreground">
+                      Nenhum Tenant carregado.
+                    </div>
+                  ) : (
+                    <div className="max-h-64 space-y-2 overflow-y-auto pr-1">
+                      {tenantsReal.map((ten) => (
+                        <div
+                          key={ten.id}
+                          className="flex items-center justify-between gap-2 rounded-lg border bg-background px-3 py-2 text-xs"
+                        >
+                          <div className="min-w-0">
+                            <div className="truncate font-bold">
+                              {ten.nome_empresa}
+                            </div>
+                            <div className="text-[10px] text-muted-foreground">
+                              {ten.active_users_count}/{ten.max_users} usuário(s)
+                              • {ten.max_talentos} talentos • {ten.max_equipes}{" "}
+                              equipe(s) • {ten.max_processos} processo(s)
+                            </div>
+                          </div>
+                          <Badge
+                            className={
+                              ten.plan_tier === "free"
+                                ? "shrink-0 bg-emerald-600 text-[10px] uppercase text-white"
+                                : "shrink-0 bg-[#18345B] text-[10px] uppercase text-white"
+                            }
+                          >
+                            {ten.plan_label}
+                          </Badge>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* Planos Disponíveis Oficiais KantechRH */}
+                <div className="space-y-2.5 pt-1">
+                  <div className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                    Planos Disponíveis KantechRH
+                  </div>
+                  {OFFICIAL_SAAS_PLANS.map((pl) => (
+                    <div
+                      key={pl.tier}
+                      className={`rounded-xl border p-3.5 ${
+                        pl.destaque
+                          ? "border-[#ea580c]/50 bg-[#ea580c]/5"
+                          : pl.manualLiberado
+                          ? "border-emerald-500/40 bg-emerald-500/5"
+                          : "bg-muted/20"
+                      }`}
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <span className="text-sm font-extrabold">
+                            {pl.nome}
+                          </span>
+                          {pl.manualLiberado && (
+                            <span className="rounded-full bg-emerald-600/15 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
+                              Criação manual ativa
+                            </span>
+                          )}
+                          {pl.destaque && (
+                            <span className="rounded-full bg-[#ea580c]/15 px-2 py-0.5 text-[10px] font-bold text-[#ea580c]">
+                              Mais Recomendado
+                            </span>
+                          )}
+                        </div>
+                        <Badge
+                          className={
+                            pl.destaque
+                              ? "bg-[#ea580c] text-white"
+                              : pl.manualLiberado
+                              ? "bg-emerald-600 text-white"
+                              : "bg-[#18345B] text-white"
+                          }
+                        >
+                          {pl.preco}
+                        </Badge>
+                      </div>
+                      <div className="mt-2.5 grid grid-cols-2 gap-2 text-[11px] text-muted-foreground sm:grid-cols-4">
+                        <div>
+                          <strong className="block text-foreground">
+                            Usuários
+                          </strong>
+                          {pl.maxUsuarios}{" "}
+                          {pl.maxUsuarios === 1 ? "usuário" : "usuários"}
+                        </div>
+                        <div>
+                          <strong className="block text-foreground">
+                            Talentos
+                          </strong>
+                          {pl.maxTalentos} perfis
+                        </div>
+                        <div>
+                          <strong className="block text-foreground">
+                            Equipes
+                          </strong>
+                          {pl.maxEquipes}{" "}
+                          {pl.maxEquipes === 1 ? "equipe" : "equipes"}
+                        </div>
+                        <div>
+                          <strong className="block text-foreground">
+                            Processos
+                          </strong>
+                          {pl.maxProcessos}/ano
+                        </div>
+                      </div>
+                      <div className="mt-1.5 text-[10px] text-muted-foreground">
+                        Duração do ciclo: {pl.duracao}
+                      </div>
+                    </div>
+                  ))}
+                </div>
               </CardContent>
             </Card>
           </div>

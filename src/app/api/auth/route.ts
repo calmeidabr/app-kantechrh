@@ -50,10 +50,74 @@ export async function GET(req: NextRequest) {
   }
 
   const touch = new URL(req.url).searchParams.get("touch") === "1";
+  let currentUserSession: AuthUserSession = check.payload.user;
+
+  // Ao recarregar a aplicação (sem ?touch=1), sincroniza o Tenant e o Plano atualizados no banco
+  if (!touch && currentUserSession?.id) {
+    try {
+      const supabaseAdmin = getSupabaseAdmin();
+      const { data: dbUser } = await supabaseAdmin
+        .from("usuarios")
+        .select("id, usuario, nome_completo, email, empresa, direitos, status, tenant_id")
+        .eq("id", currentUserSession.id)
+        .maybeSingle();
+
+      if (dbUser) {
+        if (String(dbUser.status || "Ativo") === "Inativo") {
+          const inactiveRes = NextResponse.json(
+            { authenticated: false, expired: false },
+            { status: 200, headers: { "Cache-Control": "no-store" } }
+          );
+          clearSessionCookie(inactiveRes);
+          return inactiveRes;
+        }
+
+        const isAdminKanUser =
+          String(dbUser.usuario || "").trim().toLowerCase() === "adminkan";
+        const dbTenantId = dbUser.tenant_id
+          ? String(dbUser.tenant_id)
+          : currentUserSession.tenant_id;
+
+        const { data: tRow } = dbTenantId
+          ? await supabaseAdmin
+              .from("tenants")
+              .select("id, name, tier")
+              .eq("id", dbTenantId)
+              .maybeSingle()
+          : { data: null };
+
+        currentUserSession = {
+          ...currentUserSession,
+          usuario: String(dbUser.usuario || currentUserSession.usuario),
+          nome_completo: String(
+            dbUser.nome_completo || currentUserSession.nome_completo
+          ),
+          email: String(dbUser.email || currentUserSession.email),
+          empresa: String(
+            dbUser.empresa || tRow?.name || currentUserSession.empresa
+          ),
+          direitos: isAdminKanUser
+            ? "admin master"
+            : String(dbUser.direitos || currentUserSession.direitos),
+          status: String(dbUser.status || "Ativo"),
+          tenant_id: dbTenantId,
+          tenant_name: String(
+            tRow?.name || dbUser.empresa || currentUserSession.tenant_name
+          ),
+          tenant_tier: isAdminKanUser
+            ? "alta_performance"
+            : String(tRow?.tier || currentUserSession.tenant_tier || "free"),
+        };
+      }
+    } catch {
+      // Mantém os dados assinados no cookie caso haja oscilação momentânea de rede
+    }
+  }
+
   const res = NextResponse.json(
     {
       authenticated: true,
-      user: check.payload.user,
+      user: currentUserSession,
       lastActive: check.payload.lastActive,
     },
     {
@@ -62,9 +126,7 @@ export async function GET(req: NextRequest) {
     }
   );
 
-  if (touch) {
-    attachSessionCookie(res, check.payload.user, check.payload.iat);
-  }
+  attachSessionCookie(res, currentUserSession, check.payload.iat);
 
   return res;
 }

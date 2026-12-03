@@ -956,8 +956,12 @@ export default function KantechApp() {
                   <span className="font-bold text-[15px] tracking-tight text-slate-900 dark:text-white">
                     Kantech<span className="text-[#ea580c]">RH</span>
                   </span>
-                  <span className="rounded bg-[#18345B]/10 dark:bg-[#2563EB]/20 px-1.5 py-0.5 text-[10px] font-semibold text-[#18345B] dark:text-[#60A5FA]">
-                    PRO
+                  <span className="rounded bg-[#18345B]/10 dark:bg-[#2563EB]/20 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-[#18345B] dark:text-[#60A5FA]">
+                    {isAdminMaster
+                      ? "MASTER"
+                      : String(authUser?.tenant_tier || "free")
+                          .toUpperCase()
+                          .replace(/_/g, " ")}
                   </span>
                 </div>
                 <span className="text-[11px] text-slate-400 leading-none">
