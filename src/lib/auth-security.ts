@@ -247,6 +247,13 @@ export interface PlanQuotaConfig {
   maxUsuarios: number;
 }
 
+export interface CustomTrialQuotas {
+  maxUsuarios: number;
+  maxTalentos: number;
+  maxEquipes: number;
+  maxProcessos: number;
+}
+
 export const PLAN_LIMITS: Record<string, PlanQuotaConfig> = {
   free: {
     tier: "free",
@@ -254,6 +261,14 @@ export const PLAN_LIMITS: Record<string, PlanQuotaConfig> = {
     maxTalentosMes: 5,
     maxProcessosMes: 1,
     maxEquipesMes: 1,
+    maxUsuarios: 1,
+  },
+  trial: {
+    tier: "trial",
+    label: "TRIAL",
+    maxTalentosMes: 10,
+    maxProcessosMes: 2,
+    maxEquipesMes: 2,
     maxUsuarios: 1,
   },
   start: {
@@ -298,14 +313,67 @@ export const PLAN_LIMITS: Record<string, PlanQuotaConfig> = {
   },
 };
 
+export function encodeTrialSlug(
+  baseSlug: string,
+  quotas: CustomTrialQuotas
+): string {
+  const cleanBase =
+    String(baseSlug || "trial")
+      .replace(/--q-u\d+-t\d+-e\d+-p\d+$/i, "")
+      .replace(/(^-|-$)/g, "") || "trial";
+  const u = Math.max(1, Math.floor(Number(quotas.maxUsuarios) || 1));
+  const t = Math.max(1, Math.floor(Number(quotas.maxTalentos) || 1));
+  const e = Math.max(1, Math.floor(Number(quotas.maxEquipes) || 1));
+  const p = Math.max(1, Math.floor(Number(quotas.maxProcessos) || 1));
+  return `${cleanBase}--q-u${u}-t${t}-e${e}-p${p}`;
+}
+
+export function parseTrialQuotasFromSlug(
+  slug?: string | null
+): CustomTrialQuotas | null {
+  if (!slug) return null;
+  const match = String(slug).match(/--q-u(\d+)-t(\d+)-e(\d+)-p(\d+)$/i);
+  if (!match) return null;
+  return {
+    maxUsuarios: Math.max(1, parseInt(match[1], 10)),
+    maxTalentos: Math.max(1, parseInt(match[2], 10)),
+    maxEquipes: Math.max(1, parseInt(match[3], 10)),
+    maxProcessos: Math.max(1, parseInt(match[4], 10)),
+  };
+}
+
 export function getPlanLimits(tier?: string | null): PlanQuotaConfig {
   const norm = String(tier || "free")
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase()
     .trim()
-    .replace(/\s+/g, "_");
+    .replace(/[\s-]+/g, "_");
   return PLAN_LIMITS[norm] || PLAN_LIMITS.free;
+}
+
+export function getTenantPlanLimits(
+  tenantRow?: { tier?: unknown; slug?: unknown } | null,
+  fallbackTier?: string | null
+): PlanQuotaConfig {
+  const rawTier = tenantRow?.tier ? String(tenantRow.tier) : fallbackTier;
+  const base = getPlanLimits(rawTier);
+  if (base.tier === "trial") {
+    const custom = parseTrialQuotasFromSlug(
+      tenantRow?.slug ? String(tenantRow.slug) : null
+    );
+    if (custom) {
+      return {
+        tier: "trial",
+        label: "TRIAL",
+        maxUsuarios: custom.maxUsuarios,
+        maxTalentosMes: custom.maxTalentos,
+        maxEquipesMes: custom.maxEquipes,
+        maxProcessosMes: custom.maxProcessos,
+      };
+    }
+  }
+  return base;
 }
 
 export function getCurrentMonthStartIso(): string {

@@ -74,9 +74,24 @@ interface OfficialSaasPlanInfo {
   duracao: string;
   destaque?: boolean;
   manualLiberado?: boolean;
+  configuravel?: boolean;
+  ocultoNoSite?: boolean;
 }
 
 const OFFICIAL_SAAS_PLANS: OfficialSaasPlanInfo[] = [
+  {
+    tier: "trial",
+    nome: "TRIAL",
+    preco: "Configurável",
+    maxUsuarios: 1,
+    maxTalentos: 10,
+    maxEquipes: 2,
+    maxProcessos: 2,
+    duracao: "Período de Teste",
+    manualLiberado: true,
+    configuravel: true,
+    ocultoNoSite: true,
+  },
   {
     tier: "free",
     nome: "FREE",
@@ -149,7 +164,9 @@ function getOfficialPlanByTier(rawTier?: string | null): OfficialSaasPlanInfo {
     .trim()
     .replace(/[\s-]+/g, "_");
   return (
-    OFFICIAL_SAAS_PLANS.find((p) => p.tier === norm) || OFFICIAL_SAAS_PLANS[0]
+    OFFICIAL_SAAS_PLANS.find((p) => p.tier === norm) ||
+    OFFICIAL_SAAS_PLANS.find((p) => p.tier === "free") ||
+    OFFICIAL_SAAS_PLANS[0]
   );
 }
 
@@ -393,6 +410,9 @@ export function PainelControleView({
       max_talentos: number;
       max_equipes: number;
       max_processos: number;
+      used_talentos: number;
+      used_equipes: number;
+      used_processos: number;
       active_users_count: number;
       subscription_status: string;
     }[]
@@ -400,12 +420,24 @@ export function PainelControleView({
 
   const [showNewTenantForm, setShowNewTenantForm] = useState(false);
   const [newTenantName, setNewTenantName] = useState("");
-  const [newTenantTier, setNewTenantTier] = useState("free");
+  const [newTenantTier, setNewTenantTier] = useState("trial");
+  const [trialMaxTalentos, setTrialMaxTalentos] = useState<string>("10");
+  const [trialMaxEquipes, setTrialMaxEquipes] = useState<string>("2");
+  const [trialMaxProcessos, setTrialMaxProcessos] = useState<string>("2");
+  const [trialMaxUsuarios, setTrialMaxUsuarios] = useState<string>("1");
   const [creatingTenant, setCreatingTenant] = useState(false);
+  const [editingTrialTenantId, setEditingTrialTenantId] = useState<string | null>(
+    null
+  );
+  const [editTrialTalentos, setEditTrialTalentos] = useState<string>("10");
+  const [editTrialEquipes, setEditTrialEquipes] = useState<string>("2");
+  const [editTrialProcessos, setEditTrialProcessos] = useState<string>("2");
+  const [editTrialUsuarios, setEditTrialUsuarios] = useState<string>("1");
+  const [savingTrialEdit, setSavingTrialEdit] = useState(false);
   const [tenantActionFeedback, setTenantActionFeedback] = useState<{
     type: "success" | "error";
     text: string;
-    createdFreeTenantId?: string;
+    createdTenantId?: string;
   } | null>(null);
 
   const [showNewUserForm, setShowNewUserForm] = useState(false);
@@ -413,7 +445,14 @@ export function PainelControleView({
   const [newUserNome, setNewUserNome] = useState("");
   const [newUserEmail, setNewUserEmail] = useState("");
   const [newUserSenha, setNewUserSenha] = useState("");
+  const [newUserCelular, setNewUserCelular] = useState("");
+  const [newUserDataNasc, setNewUserDataNasc] = useState("");
+  const [newUserCargo, setNewUserCargo] = useState("Gestor de RH");
+  const [newUserDepartamento, setNewUserDepartamento] =
+    useState("Recursos Humanos");
   const [newUserDireito, setNewUserDireito] = useState("Editor");
+  const [newUserGrupo, setNewUserGrupo] = useState("Empresas");
+  const [newUserStatus, setNewUserStatus] = useState("Ativo");
   const [newUserTenantId, setNewUserTenantId] = useState("");
   const [tenantPickerOpen, setTenantPickerOpen] = useState(false);
   const [savingNewUser, setSavingNewUser] = useState(false);
@@ -468,6 +507,9 @@ export function PainelControleView({
             max_talentos: Number(t.max_talentos ?? pInfo.maxTalentos),
             max_equipes: Number(t.max_equipes ?? pInfo.maxEquipes),
             max_processos: Number(t.max_processos ?? pInfo.maxProcessos),
+            used_talentos: Number(t.used_talentos ?? 0),
+            used_equipes: Number(t.used_equipes ?? 0),
+            used_processos: Number(t.used_processos ?? 0),
             active_users_count: tUsersArr.length,
             subscription_status: String(
               t.status || t.subscription_status || "active"
@@ -483,21 +525,31 @@ export function PainelControleView({
             if (
               prev &&
               mappedTenants.some(
-                (mt: { id: string; plan_tier: string; active_users_count: number; max_users: number }) =>
+                (mt: {
+                  id: string;
+                  plan_tier: string;
+                  active_users_count: number;
+                  max_users: number;
+                }) =>
                   mt.id === prev &&
-                  mt.plan_tier === "free" &&
+                  (mt.plan_tier === "free" || mt.plan_tier === "trial") &&
                   mt.active_users_count < mt.max_users
               )
             ) {
               return prev;
             }
-            const firstAvailableFree = mappedTenants.find(
-              (mt: { id: string; plan_tier: string; active_users_count: number; max_users: number }) =>
-                mt.plan_tier === "free" &&
+            const firstAvailableManual = mappedTenants.find(
+              (mt: {
+                id: string;
+                plan_tier: string;
+                active_users_count: number;
+                max_users: number;
+              }) =>
+                (mt.plan_tier === "trial" || mt.plan_tier === "free") &&
                 mt.id !== "00000000-0000-0000-0000-000000000000" &&
                 mt.active_users_count < mt.max_users
             );
-            return firstAvailableFree?.id || "";
+            return firstAvailableManual?.id || "";
           });
         }
       }
@@ -2644,8 +2696,8 @@ export function PainelControleView({
                       `auth.users`)
                     </CardTitle>
                     <CardDescription className="text-xs">
-                      Criação manual vinculada a um Tenant existente (habilitada
-                      para o plano <strong>FREE</strong>)
+                      Criação manual completa vinculada a um Tenant dos planos{" "}
+                      <strong>TRIAL</strong> ou <strong>FREE</strong>
                     </CardDescription>
                   </div>
                   <Button
@@ -2678,27 +2730,179 @@ export function PainelControleView({
                   <div className="space-y-3 rounded-xl border border-[#18345B]/30 bg-muted/20 p-4">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="text-xs font-bold uppercase tracking-wider text-[#18345B] dark:text-blue-300">
-                        Cadastrar Novo Usuário Manualmente
+                        Cadastrar Novo Usuário Completo no Supabase
                       </div>
-                      <Badge className="bg-emerald-600 text-[10px] text-white">
-                        Somente Plano FREE
+                      <Badge className="bg-[#ea580c] text-[10px] text-white">
+                        Planos TRIAL & FREE
                       </Badge>
                     </div>
+
+                    {/* Botão de Seleção de Tenant Existente (Destaque no Topo do Cadastro) */}
+                    <div className="relative">
+                      <label className="mb-1 block text-[11px] font-semibold">
+                        Tenant Vinculado (Plano TRIAL ou FREE) *
+                      </label>
+                      {(() => {
+                        const selectedTen = tenantsReal.find(
+                          (t) => t.id === newUserTenantId
+                        );
+                        return (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setTenantPickerOpen((prev) => !prev)
+                              }
+                              className="flex h-9 w-full items-center justify-between gap-2 rounded-md border bg-background px-3 text-left text-xs font-medium shadow-2xs transition-colors hover:border-[#18345B]"
+                            >
+                              <span className="flex min-w-0 items-center gap-2 truncate">
+                                <Building2 className="h-4 w-4 shrink-0 text-[#18345B] dark:text-blue-400" />
+                                {selectedTen ? (
+                                  <>
+                                    <span className="truncate font-bold">
+                                      {selectedTen.nome_empresa}
+                                    </span>
+                                    <span
+                                      className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-bold uppercase ${
+                                        selectedTen.plan_tier === "trial"
+                                          ? "bg-[#ea580c]/15 text-[#ea580c]"
+                                          : "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                                      }`}
+                                    >
+                                      {selectedTen.plan_label}
+                                    </span>
+                                    <span className="hidden text-[10px] text-muted-foreground sm:inline">
+                                      • {selectedTen.max_talentos} talentos •{" "}
+                                      {selectedTen.max_equipes} equipe(s) •{" "}
+                                      {selectedTen.max_processos} processo(s)
+                                    </span>
+                                  </>
+                                ) : (
+                                  <span className="truncate text-muted-foreground">
+                                    Selecionar Tenant existente (TRIAL ou FREE)...
+                                  </span>
+                                )}
+                              </span>
+                              <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" />
+                            </button>
+
+                            {tenantPickerOpen && (
+                              <div className="absolute left-0 right-0 z-50 mt-1 max-h-72 overflow-y-auto rounded-xl border bg-background p-1.5 shadow-xl">
+                                <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                                  Tenants Existentes (`public.tenants`)
+                                </div>
+                                {tenantsReal.filter(
+                                  (t) =>
+                                    t.id !==
+                                    "00000000-0000-0000-0000-000000000000"
+                                ).length === 0 ? (
+                                  <div className="px-2.5 py-2 text-xs text-muted-foreground">
+                                    Nenhum Tenant cadastrado ainda. Crie um
+                                    Tenant ao lado primeiro.
+                                  </div>
+                                ) : (
+                                  tenantsReal
+                                    .filter(
+                                      (t) =>
+                                        t.id !==
+                                        "00000000-0000-0000-0000-000000000000"
+                                    )
+                                    .map((ten) => {
+                                      const isAllowedTier =
+                                        ten.plan_tier === "free" ||
+                                        ten.plan_tier === "trial";
+                                      const hasSlot =
+                                        ten.active_users_count < ten.max_users;
+                                      const selectable =
+                                        isAllowedTier && hasSlot;
+                                      const isChosen =
+                                        newUserTenantId === ten.id;
+
+                                      return (
+                                        <button
+                                          key={ten.id}
+                                          type="button"
+                                          disabled={!selectable}
+                                          onClick={() => {
+                                            if (!selectable) return;
+                                            setNewUserTenantId(ten.id);
+                                            setTenantPickerOpen(false);
+                                            setUserActionError(null);
+                                          }}
+                                          className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-xs transition-colors ${
+                                            isChosen
+                                              ? "bg-[#18345B]/10 font-semibold text-[#18345B] dark:bg-blue-500/20 dark:text-blue-200"
+                                              : selectable
+                                              ? "hover:bg-muted"
+                                              : "cursor-not-allowed opacity-55"
+                                          }`}
+                                        >
+                                          <div className="min-w-0">
+                                            <div className="truncate font-semibold">
+                                              {ten.nome_empresa}
+                                            </div>
+                                            <div className="text-[10px] text-muted-foreground">
+                                              {!isAllowedTier
+                                                ? `Plano ${ten.plan_label} • Criação manual restrita a TRIAL e FREE`
+                                                : hasSlot
+                                                ? `${ten.active_users_count}/${ten.max_users} usuário • Limites: ${ten.max_talentos} talentos, ${ten.max_equipes} eq., ${ten.max_processos} proc.`
+                                                : `${ten.active_users_count}/${ten.max_users} usuário • Limite de usuários atingido`}
+                                            </div>
+                                          </div>
+                                          <Badge
+                                            className={
+                                              ten.plan_tier === "trial" &&
+                                              hasSlot
+                                                ? "shrink-0 bg-[#ea580c] text-[10px] text-white"
+                                                : isAllowedTier && hasSlot
+                                                ? "shrink-0 bg-emerald-600 text-[10px] text-white"
+                                                : "shrink-0 bg-slate-500 text-[10px] text-white"
+                                            }
+                                          >
+                                            {ten.plan_label}
+                                          </Badge>
+                                        </button>
+                                      );
+                                    })
+                                )}
+                                <div className="mt-1 grid grid-cols-2 gap-1.5 border-t pt-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setTenantPickerOpen(false);
+                                      setNewTenantTier("trial");
+                                      setShowNewTenantForm(true);
+                                    }}
+                                    className="flex items-center justify-center gap-1 rounded-lg bg-[#ea580c]/15 px-2 py-1.5 text-[11px] font-bold text-[#ea580c] hover:bg-[#ea580c]/25"
+                                  >
+                                    <Plus className="h-3.5 w-3.5" />
+                                    Novo Tenant TRIAL
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setTenantPickerOpen(false);
+                                      setNewTenantTier("free");
+                                      setShowNewTenantForm(true);
+                                    }}
+                                    className="flex items-center justify-center gap-1 rounded-lg bg-emerald-500/15 px-2 py-1.5 text-[11px] font-bold text-emerald-700 hover:bg-emerald-500/25 dark:text-emerald-300"
+                                  >
+                                    <Plus className="h-3.5 w-3.5" />
+                                    Novo Tenant FREE
+                                  </button>
+                                </div>
+                              </div>
+                            )}
+                          </>
+                        );
+                      })()}
+                    </div>
+
+                    {/* Todos os campos do usuário (public.usuarios + auth.users) */}
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                       <div>
                         <label className="mb-1 block text-[11px] font-semibold">
-                          Login (Usuário)
-                        </label>
-                        <Input
-                          value={newUserUsuario}
-                          onChange={(e) => setNewUserUsuario(e.target.value)}
-                          placeholder="Ex: joao.silva"
-                          className="h-8 text-xs"
-                        />
-                      </div>
-                      <div>
-                        <label className="mb-1 block text-[11px] font-semibold">
-                          Nome Completo
+                          Nome Completo *
                         </label>
                         <Input
                           value={newUserNome}
@@ -2709,7 +2913,18 @@ export function PainelControleView({
                       </div>
                       <div>
                         <label className="mb-1 block text-[11px] font-semibold">
-                          E-mail de Login
+                          Login (Usuário) *
+                        </label>
+                        <Input
+                          value={newUserUsuario}
+                          onChange={(e) => setNewUserUsuario(e.target.value)}
+                          placeholder="Ex: joao.silva"
+                          className="h-8 text-xs"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-[11px] font-semibold">
+                          E-mail de Login *
                         </label>
                         <Input
                           type="email"
@@ -2721,13 +2936,59 @@ export function PainelControleView({
                       </div>
                       <div>
                         <label className="mb-1 block text-[11px] font-semibold">
-                          Senha Inicial
+                          Senha Inicial *
                         </label>
                         <Input
                           type="password"
                           value={newUserSenha}
                           onChange={(e) => setNewUserSenha(e.target.value)}
                           placeholder="Mínimo 6 caracteres"
+                          className="h-8 text-xs"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-[11px] font-semibold">
+                          Celular / WhatsApp
+                        </label>
+                        <Input
+                          value={newUserCelular}
+                          onChange={(e) => setNewUserCelular(e.target.value)}
+                          placeholder="Ex: (11) 99999-9999"
+                          className="h-8 text-xs"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-[11px] font-semibold">
+                          Data de Nascimento
+                        </label>
+                        <Input
+                          value={newUserDataNasc}
+                          onChange={(e) => setNewUserDataNasc(e.target.value)}
+                          placeholder="DD/MM/AAAA"
+                          className="h-8 text-xs"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-[11px] font-semibold">
+                          Cargo / Função
+                        </label>
+                        <Input
+                          value={newUserCargo}
+                          onChange={(e) => setNewUserCargo(e.target.value)}
+                          placeholder="Ex: Gerente de RH"
+                          className="h-8 text-xs"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-[11px] font-semibold">
+                          Departamento
+                        </label>
+                        <Input
+                          value={newUserDepartamento}
+                          onChange={(e) =>
+                            setNewUserDepartamento(e.target.value)
+                          }
+                          placeholder="Ex: Recursos Humanos"
                           className="h-8 text-xs"
                         />
                       </div>
@@ -2745,142 +3006,37 @@ export function PainelControleView({
                           <option value="Comum">Comum</option>
                         </select>
                       </div>
-
-                      {/* Botão de Seleção de Tenant Existente */}
-                      <div className="relative">
-                        <label className="mb-1 block text-[11px] font-semibold">
-                          Tenant (Vincular ao Plano)
-                        </label>
-                        {(() => {
-                          const selectedTen = tenantsReal.find(
-                            (t) => t.id === newUserTenantId
-                          );
-                          return (
-                            <>
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setTenantPickerOpen((prev) => !prev)
-                                }
-                                className="flex h-8 w-full items-center justify-between gap-2 rounded-md border bg-background px-2.5 text-left text-xs font-medium shadow-2xs transition-colors hover:border-[#18345B]"
-                              >
-                                <span className="flex min-w-0 items-center gap-1.5 truncate">
-                                  <Building2 className="h-3.5 w-3.5 shrink-0 text-[#18345B] dark:text-blue-400" />
-                                  {selectedTen ? (
-                                    <>
-                                      <span className="truncate font-semibold">
-                                        {selectedTen.nome_empresa}
-                                      </span>
-                                      <span className="shrink-0 rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-bold uppercase text-emerald-700 dark:text-emerald-300">
-                                        {selectedTen.plan_label}
-                                      </span>
-                                    </>
-                                  ) : (
-                                    <span className="truncate text-muted-foreground">
-                                      Selecionar Tenant (Plano FREE)...
-                                    </span>
-                                  )}
-                                </span>
-                                <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-                              </button>
-
-                              {tenantPickerOpen && (
-                                <div className="absolute left-0 right-0 z-50 mt-1 max-h-64 overflow-y-auto rounded-xl border bg-background p-1.5 shadow-xl">
-                                  <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-                                    Tenants Existentes (`public.tenants`)
-                                  </div>
-                                  {tenantsReal.filter(
-                                    (t) =>
-                                      t.id !==
-                                      "00000000-0000-0000-0000-000000000000"
-                                  ).length === 0 ? (
-                                    <div className="px-2.5 py-2 text-xs text-muted-foreground">
-                                      Nenhum Tenant cadastrado ainda. Crie um
-                                      Tenant ao lado primeiro.
-                                    </div>
-                                  ) : (
-                                    tenantsReal
-                                      .filter(
-                                        (t) =>
-                                          t.id !==
-                                          "00000000-0000-0000-0000-000000000000"
-                                      )
-                                      .map((ten) => {
-                                        const isFree = ten.plan_tier === "free";
-                                        const hasSlot =
-                                          ten.active_users_count <
-                                          ten.max_users;
-                                        const selectable = isFree && hasSlot;
-                                        const isChosen =
-                                          newUserTenantId === ten.id;
-
-                                        return (
-                                          <button
-                                            key={ten.id}
-                                            type="button"
-                                            disabled={!selectable}
-                                            onClick={() => {
-                                              if (!selectable) return;
-                                              setNewUserTenantId(ten.id);
-                                              setTenantPickerOpen(false);
-                                              setUserActionError(null);
-                                            }}
-                                            className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-xs transition-colors ${
-                                              isChosen
-                                                ? "bg-[#18345B]/10 font-semibold text-[#18345B] dark:bg-blue-500/20 dark:text-blue-200"
-                                                : selectable
-                                                ? "hover:bg-muted"
-                                                : "cursor-not-allowed opacity-55"
-                                            }`}
-                                          >
-                                            <div className="min-w-0">
-                                              <div className="truncate font-semibold">
-                                                {ten.nome_empresa}
-                                              </div>
-                                              <div className="text-[10px] text-muted-foreground">
-                                                {!isFree
-                                                  ? `Plano ${ten.plan_label} • Criação manual restrita ao FREE`
-                                                  : hasSlot
-                                                  ? `${ten.active_users_count}/${ten.max_users} usuário • Disponível`
-                                                  : `${ten.active_users_count}/${ten.max_users} usuário • Limite FREE em uso`}
-                                              </div>
-                                            </div>
-                                            <Badge
-                                              className={
-                                                isFree && hasSlot
-                                                  ? "shrink-0 bg-emerald-600 text-[10px] text-white"
-                                                  : "shrink-0 bg-slate-500 text-[10px] text-white"
-                                              }
-                                            >
-                                              {ten.plan_label}
-                                            </Badge>
-                                          </button>
-                                        );
-                                      })
-                                  )}
-                                  <div className="mt-1 border-t pt-1">
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        setTenantPickerOpen(false);
-                                        setNewTenantTier("free");
-                                        setShowNewTenantForm(true);
-                                      }}
-                                      className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-[#ea580c]/10 px-2.5 py-1.5 text-[11px] font-bold text-[#ea580c] hover:bg-[#ea580c]/20"
-                                    >
-                                      <Plus className="h-3.5 w-3.5" />
-                                      Criar Novo Tenant FREE
-                                    </button>
-                                  </div>
-                                </div>
-                              )}
-                            </>
-                          );
-                        })()}
+                      <div className="grid grid-cols-2 gap-2">
+                        <div>
+                          <label className="mb-1 block text-[11px] font-semibold">
+                            Grupo
+                          </label>
+                          <select
+                            value={newUserGrupo}
+                            onChange={(e) => setNewUserGrupo(e.target.value)}
+                            className="h-8 w-full rounded-md border bg-background px-2 text-xs"
+                          >
+                            <option value="Empresas">Empresas</option>
+                            <option value="Geral">Geral</option>
+                          </select>
+                        </div>
+                        <div>
+                          <label className="mb-1 block text-[11px] font-semibold">
+                            Status
+                          </label>
+                          <select
+                            value={newUserStatus}
+                            onChange={(e) => setNewUserStatus(e.target.value)}
+                            className="h-8 w-full rounded-md border bg-background px-2 text-xs"
+                          >
+                            <option value="Ativo">Ativo</option>
+                            <option value="Inativo">Inativo</option>
+                          </select>
+                        </div>
                       </div>
                     </div>
 
-                    {/* Resumo dos Direitos do Plano que o Usuário Receberá ao Logar */}
+                    {/* Resumo dos Direitos Configurados que o Usuário Receberá ao Logar */}
                     {(() => {
                       const chosenTen = tenantsReal.find(
                         (t) => t.id === newUserTenantId
@@ -2888,22 +3044,29 @@ export function PainelControleView({
                       if (!chosenTen) {
                         return (
                           <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-800 dark:text-amber-300">
-                            Crie um novo Tenant no plano <strong>FREE</strong>{" "}
-                            (no card ao lado) ou selecione um Tenant FREE
-                            disponível no botão acima para habilitar o cadastro.
+                            Primeiro crie um Tenant no plano{" "}
+                            <strong>TRIAL</strong> ou <strong>FREE</strong> (no
+                            card ao lado) ou selecione um Tenant disponível no
+                            botão acima.
                           </div>
                         );
                       }
-                      const pInfo = getOfficialPlanByTier(chosenTen.plan_tier);
                       return (
                         <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-[11px] text-emerald-800 dark:text-emerald-200">
                           <strong>
-                            Direitos liberados no login ({chosenTen.nome_empresa}{" "}
-                            • Plano {pInfo.nome}):
+                            Controle de uso ativo ({chosenTen.nome_empresa} •
+                            Plano {chosenTen.plan_label}):
                           </strong>{" "}
-                          {pInfo.maxUsuarios} usuário • até {pInfo.maxTalentos}{" "}
-                          colaboradores/candidatos • {pInfo.maxEquipes} equipe
-                          mapeada • {pInfo.maxProcessos} processo seletivo/ano.
+                          {chosenTen.max_users}{" "}
+                          {chosenTen.max_users === 1 ? "usuário" : "usuários"} •{" "}
+                          até {chosenTen.max_talentos} talentos •{" "}
+                          {chosenTen.max_equipes}{" "}
+                          {chosenTen.max_equipes === 1 ? "equipe" : "equipes"} •{" "}
+                          {chosenTen.max_processos}{" "}
+                          {chosenTen.max_processos === 1
+                            ? "processo seletivo"
+                            : "processos seletivos"}
+                          .
                         </div>
                       );
                     })()}
@@ -2916,13 +3079,28 @@ export function PainelControleView({
                           setUserActionError(null);
                           setUserActionFeedback(null);
 
+                          if (!newUserTenantId) {
+                            setUserActionError(
+                              "Selecione um Tenant existente (TRIAL ou FREE) no botão Tenant."
+                            );
+                            return;
+                          }
+                          if (!newUserNome.trim()) {
+                            setUserActionError(
+                              "Informe o nome completo do usuário."
+                            );
+                            return;
+                          }
                           if (!newUserUsuario.trim() && !newUserEmail.trim()) {
                             setUserActionError(
                               "Informe o login de usuário ou o e-mail."
                             );
                             return;
                           }
-                          if (!newUserEmail.trim() || !newUserEmail.includes("@")) {
+                          if (
+                            !newUserEmail.trim() ||
+                            !newUserEmail.includes("@")
+                          ) {
                             setUserActionError(
                               "Informe um e-mail válido para autenticação."
                             );
@@ -2934,19 +3112,17 @@ export function PainelControleView({
                             );
                             return;
                           }
-                          if (!newUserTenantId) {
-                            setUserActionError(
-                              "Selecione um Tenant existente do plano FREE no botão Tenant."
-                            );
-                            return;
-                          }
 
                           const chosenTenant = tenantsReal.find(
                             (t) => t.id === newUserTenantId
                           );
-                          if (chosenTenant && chosenTenant.plan_tier !== "free") {
+                          if (
+                            chosenTenant &&
+                            chosenTenant.plan_tier !== "free" &&
+                            chosenTenant.plan_tier !== "trial"
+                          ) {
                             setUserActionError(
-                              "Por enquanto, só é permitido criar usuários manualmente para o plano FREE."
+                              "Por enquanto, a criação manual de usuários é permitida somente para os planos TRIAL e FREE."
                             );
                             return;
                           }
@@ -2961,13 +3137,16 @@ export function PainelControleView({
                                 usuario:
                                   newUserUsuario.trim() ||
                                   newUserEmail.trim().split("@")[0],
-                                nome_completo:
-                                  newUserNome.trim() ||
-                                  newUserUsuario.trim() ||
-                                  newUserEmail.trim().split("@")[0],
+                                nome_completo: newUserNome.trim(),
                                 email: newUserEmail.trim().toLowerCase(),
                                 senha: newUserSenha.trim(),
+                                celular: newUserCelular.trim(),
+                                data_nascimento: newUserDataNasc.trim(),
+                                cargo: newUserCargo.trim(),
+                                departamento: newUserDepartamento.trim(),
                                 direitos: newUserDireito,
+                                grupo: newUserGrupo,
+                                status: newUserStatus,
                                 tenant_id: newUserTenantId,
                                 empresa:
                                   chosenTenant?.nome_empresa.replace(
@@ -2981,17 +3160,19 @@ export function PainelControleView({
                             if (res.ok && json?.success && created) {
                               await syncUsuariosAndTenantsFromApi();
                               setUserActionFeedback(
-                                `Usuário "${created.usuario}" criado com sucesso no Tenant "${
+                                `Usuário "${created.usuario}" salvo no Supabase e vinculado ao Tenant "${
                                   chosenTenant?.nome_empresa || created.empresa
-                                }" (Plano FREE)! Ao fazer login com "${
-                                  created.email || created.usuario
-                                }", os direitos do plano já estarão ativos.`
+                                }" (Plano ${
+                                  chosenTenant?.plan_label || "TRIAL"
+                                })! O controle de uso dos recursos já está ativo.`
                               );
                               setShowNewUserForm(false);
                               setNewUserUsuario("");
                               setNewUserNome("");
                               setNewUserEmail("");
                               setNewUserSenha("");
+                              setNewUserCelular("");
+                              setNewUserDataNasc("");
                             } else {
                               setUserActionError(
                                 json?.error || "Erro ao criar usuário."
@@ -3007,7 +3188,7 @@ export function PainelControleView({
                         }}
                         className="bg-[#ea580c] text-xs text-white hover:bg-[#ea580c]/90"
                       >
-                        {savingNewUser ? "Salvando..." : "Salvar no Supabase"}
+                        {savingNewUser ? "Salvando..." : "Salvar Usuário no Supabase"}
                       </Button>
                     </div>
                   </div>
@@ -3129,7 +3310,11 @@ export function PainelControleView({
                               </div>
                               <Badge
                                 variant="outline"
-                                className="mt-0.5 text-[10px] font-bold uppercase"
+                                className={`mt-0.5 text-[10px] font-bold uppercase ${
+                                  u.plano === "trial"
+                                    ? "border-[#ea580c]/50 text-[#ea580c]"
+                                    : ""
+                                }`}
                               >
                                 Plano {planLabel}
                               </Badge>
@@ -3211,7 +3396,8 @@ export function PainelControleView({
                       Tenants Ativos & Planos SaaS (`public.tenants`)
                     </CardTitle>
                     <CardDescription className="text-xs">
-                      Crie um Tenant com o plano compatível e vincule usuários
+                      Crie um Tenant (incluindo <strong>Trial</strong>{" "}
+                      configurável) e controle o uso dos recursos
                     </CardDescription>
                   </div>
                   <Button
@@ -3237,12 +3423,12 @@ export function PainelControleView({
                     }`}
                   >
                     <div>{tenantActionFeedback.text}</div>
-                    {tenantActionFeedback.createdFreeTenantId && (
+                    {tenantActionFeedback.createdTenantId && (
                       <Button
                         size="sm"
                         onClick={() => {
                           setNewUserTenantId(
-                            tenantActionFeedback.createdFreeTenantId || ""
+                            tenantActionFeedback.createdTenantId || ""
                           );
                           setShowNewUserForm(true);
                           setUserActionError(null);
@@ -3284,47 +3470,136 @@ export function PainelControleView({
                         >
                           {OFFICIAL_SAAS_PLANS.map((pl) => (
                             <option key={pl.tier} value={pl.tier}>
-                              {pl.nome} — {pl.preco} ({pl.maxUsuarios}{" "}
-                              {pl.maxUsuarios === 1 ? "usuário" : "usuários"} •{" "}
-                              {pl.maxTalentos} talentos • {pl.maxEquipes}{" "}
-                              {pl.maxEquipes === 1 ? "equipe" : "equipes"} •{" "}
-                              {pl.maxProcessos}{" "}
-                              {pl.maxProcessos === 1 ? "processo" : "processos"}
-                              )
+                              {pl.tier === "trial"
+                                ? "TRIAL — Configurável sob medida (Oculto no site)"
+                                : `${pl.nome} — ${pl.preco} (${pl.maxUsuarios} ${
+                                    pl.maxUsuarios === 1 ? "usuário" : "usuários"
+                                  } • ${pl.maxTalentos} talentos • ${
+                                    pl.maxEquipes
+                                  } ${
+                                    pl.maxEquipes === 1 ? "equipe" : "equipes"
+                                  } • ${pl.maxProcessos} ${
+                                    pl.maxProcessos === 1
+                                      ? "processo"
+                                      : "processos"
+                                  })`}
                             </option>
                           ))}
                         </select>
                       </div>
 
-                      {(() => {
-                        const selPlan = getOfficialPlanByTier(newTenantTier);
-                        return (
-                          <div className="rounded-lg border bg-background/80 p-2.5 text-[11px] text-muted-foreground">
-                            <span className="font-bold text-foreground">
-                              Direitos do Plano {selPlan.nome}:
-                            </span>{" "}
-                            {selPlan.maxUsuarios}{" "}
-                            {selPlan.maxUsuarios === 1 ? "usuário" : "usuários"}{" "}
-                            • {selPlan.maxTalentos} colaboradores/candidatos •{" "}
-                            {selPlan.maxEquipes}{" "}
-                            {selPlan.maxEquipes === 1
-                              ? "equipe mapeada"
-                              : "equipes mapeadas"}{" "}
-                            • {selPlan.maxProcessos}{" "}
-                            {selPlan.maxProcessos === 1
-                              ? "processo seletivo/ano"
-                              : "processos seletivos/ano"}
-                            .
+                      {/* Configuração dinâmica das cotas quando o plano escolhido é TRIAL */}
+                      {newTenantTier === "trial" ? (
+                        <div className="space-y-2.5 rounded-xl border border-[#ea580c]/40 bg-background p-3">
+                          <div className="flex items-center justify-between">
+                            <span className="text-[11px] font-bold uppercase tracking-wider text-[#ea580c]">
+                              Configurar Limites de Teste (Plano Trial)
+                            </span>
+                            <Badge className="bg-[#ea580c] text-[10px] text-white">
+                              Sob Medida
+                            </Badge>
                           </div>
-                        );
-                      })()}
+                          <div className="grid grid-cols-2 gap-2.5">
+                            <div>
+                              <label className="mb-1 block text-[10px] font-semibold">
+                                Qtd. Talentos
+                              </label>
+                              <Input
+                                type="number"
+                                min={1}
+                                max={5000}
+                                value={trialMaxTalentos}
+                                onChange={(e) =>
+                                  setTrialMaxTalentos(e.target.value)
+                                }
+                                className="h-8 text-xs font-bold"
+                              />
+                            </div>
+                            <div>
+                              <label className="mb-1 block text-[10px] font-semibold">
+                                Qtd. Equipes
+                              </label>
+                              <Input
+                                type="number"
+                                min={1}
+                                max={500}
+                                value={trialMaxEquipes}
+                                onChange={(e) =>
+                                  setTrialMaxEquipes(e.target.value)
+                                }
+                                className="h-8 text-xs font-bold"
+                              />
+                            </div>
+                            <div>
+                              <label className="mb-1 block text-[10px] font-semibold">
+                                Qtd. Processos Seletivos
+                              </label>
+                              <Input
+                                type="number"
+                                min={1}
+                                max={500}
+                                value={trialMaxProcessos}
+                                onChange={(e) =>
+                                  setTrialMaxProcessos(e.target.value)
+                                }
+                                className="h-8 text-xs font-bold"
+                              />
+                            </div>
+                            <div>
+                              <label className="mb-1 block text-[10px] font-semibold">
+                                Qtd. Usuários
+                              </label>
+                              <Input
+                                type="number"
+                                min={1}
+                                max={100}
+                                value={trialMaxUsuarios}
+                                onChange={(e) =>
+                                  setTrialMaxUsuarios(e.target.value)
+                                }
+                                className="h-8 text-xs font-bold"
+                              />
+                            </div>
+                          </div>
+                          <div className="text-[10px] text-muted-foreground">
+                            Estes limites serão gravados no Supabase para este
+                            Tenant e controlados automaticamente em Talentos,
+                            Equipes e Processos Seletivos.
+                          </div>
+                        </div>
+                      ) : (
+                        (() => {
+                          const selPlan = getOfficialPlanByTier(newTenantTier);
+                          return (
+                            <div className="rounded-lg border bg-background/80 p-2.5 text-[11px] text-muted-foreground">
+                              <span className="font-bold text-foreground">
+                                Direitos do Plano {selPlan.nome}:
+                              </span>{" "}
+                              {selPlan.maxUsuarios}{" "}
+                              {selPlan.maxUsuarios === 1
+                                ? "usuário"
+                                : "usuários"}{" "}
+                              • {selPlan.maxTalentos} colaboradores/candidatos •{" "}
+                              {selPlan.maxEquipes}{" "}
+                              {selPlan.maxEquipes === 1
+                                ? "equipe mapeada"
+                                : "equipes mapeadas"}{" "}
+                              • {selPlan.maxProcessos}{" "}
+                              {selPlan.maxProcessos === 1
+                                ? "processo seletivo/ano"
+                                : "processos seletivos/ano"}
+                              .
+                            </div>
+                          );
+                        })()
+                      )}
 
-                      {newTenantTier !== "free" && (
+                      {newTenantTier !== "free" && newTenantTier !== "trial" && (
                         <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-2.5 py-2 text-[11px] font-medium text-amber-800 dark:text-amber-300">
                           Atenção: Por enquanto, a criação manual de usuários
-                          está habilitada somente para Tenants do plano{" "}
-                          <strong>FREE</strong>. Planos pagos devem ser
-                          ativados pela assinatura no site.
+                          está habilitada somente para Tenants dos planos{" "}
+                          <strong>TRIAL</strong> e <strong>FREE</strong>. Planos
+                          pagos são ativados pela assinatura no site.
                         </div>
                       )}
 
@@ -3351,28 +3626,53 @@ export function PainelControleView({
                             setCreatingTenant(true);
                             setTenantActionFeedback(null);
                             try {
+                              const payload: Record<string, unknown> = {
+                                action: "create-tenant",
+                                name: newTenantName.trim(),
+                                tier: newTenantTier,
+                              };
+                              if (newTenantTier === "trial") {
+                                payload.max_talentos = Math.max(
+                                  1,
+                                  parseInt(trialMaxTalentos || "10", 10) || 10
+                                );
+                                payload.max_equipes = Math.max(
+                                  1,
+                                  parseInt(trialMaxEquipes || "2", 10) || 2
+                                );
+                                payload.max_processos = Math.max(
+                                  1,
+                                  parseInt(trialMaxProcessos || "2", 10) || 2
+                                );
+                                payload.max_usuarios = Math.max(
+                                  1,
+                                  parseInt(trialMaxUsuarios || "1", 10) || 1
+                                );
+                              }
+
                               const res = await fetch("/api/usuarios", {
                                 method: "POST",
                                 headers: {
                                   "Content-Type": "application/json",
                                 },
-                                body: JSON.stringify({
-                                  action: "create-tenant",
-                                  name: newTenantName.trim(),
-                                  tier: newTenantTier,
-                                }),
+                                body: JSON.stringify(payload),
                               });
                               const json = await res.json();
                               if (res.ok && json?.success && json.tenant) {
                                 const createdId = String(json.tenant.id);
-                                const isFree = json.tenant.tier === "free";
+                                const canManual =
+                                  json.tenant.tier === "free" ||
+                                  json.tenant.tier === "trial";
                                 await syncUsuariosAndTenantsFromApi(
-                                  isFree ? createdId : undefined
+                                  canManual ? createdId : undefined
                                 );
                                 setTenantActionFeedback({
                                   type: "success",
-                                  text: `Tenant "${json.tenant.name}" criado com sucesso no plano ${json.tenant.plan_label}!`,
-                                  createdFreeTenantId: isFree
+                                  text:
+                                    json.tenant.tier === "trial"
+                                      ? `Tenant "${json.tenant.name}" criado no plano TRIAL (${json.tenant.max_talentos} talentos • ${json.tenant.max_equipes} equipes • ${json.tenant.max_processos} processos • ${json.tenant.max_users} usuário)!`
+                                      : `Tenant "${json.tenant.name}" criado com sucesso no plano ${json.tenant.plan_label}!`,
+                                  createdTenantId: canManual
                                     ? createdId
                                     : undefined,
                                 });
@@ -3397,18 +3697,18 @@ export function PainelControleView({
                           }}
                           className="h-8 bg-[#18345B] text-xs text-white hover:bg-[#18345B]/90"
                         >
-                          {creatingTenant ? "Criando..." : "Salvar Tenant"}
+                          {creatingTenant ? "Salvando..." : "Salvar Tenant"}
                         </Button>
                       </div>
                     </div>
                   </div>
                 )}
 
-                {/* Lista de Tenants Ativos */}
+                {/* Lista de Tenants Ativos com Uso Real vs Limite e Edição Rápida de Trial */}
                 <div className="space-y-2 rounded-xl border bg-muted/15 p-3">
                   <div className="flex items-center justify-between">
                     <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-                      Tenants Ativos ({tenantsReal.length})
+                      Tenants Ativos & Controle de Uso ({tenantsReal.length})
                     </span>
                   </div>
                   {tenantsReal.length === 0 ? (
@@ -3416,72 +3716,254 @@ export function PainelControleView({
                       Nenhum Tenant carregado.
                     </div>
                   ) : (
-                    <div className="max-h-64 space-y-2 overflow-y-auto pr-1">
-                      {tenantsReal.map((ten) => (
-                        <div
-                          key={ten.id}
-                          className="flex items-center justify-between gap-2 rounded-lg border bg-background px-3 py-2 text-xs"
-                        >
-                          <div className="min-w-0">
-                            <div className="truncate font-bold">
-                              {ten.nome_empresa}
-                            </div>
-                            <div className="text-[10px] text-muted-foreground">
-                              {ten.active_users_count}/{ten.max_users} usuário(s)
-                              • {ten.max_talentos} talentos • {ten.max_equipes}{" "}
-                              equipe(s) • {ten.max_processos} processo(s)
-                            </div>
-                          </div>
-                          <Badge
-                            className={
-                              ten.plan_tier === "free"
-                                ? "shrink-0 bg-emerald-600 text-[10px] uppercase text-white"
-                                : "shrink-0 bg-[#18345B] text-[10px] uppercase text-white"
-                            }
+                    <div className="max-h-80 space-y-2 overflow-y-auto pr-1">
+                      {tenantsReal.map((ten) => {
+                        const isEditingThisTrial =
+                          editingTrialTenantId === ten.id;
+                        return (
+                          <div
+                            key={ten.id}
+                            className="space-y-2 rounded-lg border bg-background px-3 py-2.5 text-xs"
                           >
-                            {ten.plan_label}
-                          </Badge>
-                        </div>
-                      ))}
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="min-w-0">
+                                <div className="truncate font-bold">
+                                  {ten.nome_empresa}
+                                </div>
+                                <div className="mt-0.5 text-[10px] text-muted-foreground">
+                                  Usuários:{" "}
+                                  <strong>
+                                    {ten.active_users_count}/{ten.max_users}
+                                  </strong>{" "}
+                                  • Talentos:{" "}
+                                  <strong>
+                                    {ten.used_talentos}/{ten.max_talentos}
+                                  </strong>{" "}
+                                  • Equipes:{" "}
+                                  <strong>
+                                    {ten.used_equipes}/{ten.max_equipes}
+                                  </strong>{" "}
+                                  • Processos:{" "}
+                                  <strong>
+                                    {ten.used_processos}/{ten.max_processos}
+                                  </strong>
+                                </div>
+                              </div>
+                              <div className="flex shrink-0 items-center gap-1.5">
+                                {ten.plan_tier === "trial" && (
+                                  <button
+                                    type="button"
+                                    title="Ajustar limites do Trial"
+                                    onClick={() => {
+                                      if (isEditingThisTrial) {
+                                        setEditingTrialTenantId(null);
+                                      } else {
+                                        setEditingTrialTenantId(ten.id);
+                                        setEditTrialTalentos(
+                                          String(ten.max_talentos)
+                                        );
+                                        setEditTrialEquipes(
+                                          String(ten.max_equipes)
+                                        );
+                                        setEditTrialProcessos(
+                                          String(ten.max_processos)
+                                        );
+                                        setEditTrialUsuarios(
+                                          String(ten.max_users)
+                                        );
+                                      }
+                                    }}
+                                    className="rounded border px-1.5 py-0.5 text-[10px] font-semibold text-[#ea580c] hover:bg-[#ea580c]/10"
+                                  >
+                                    {isEditingThisTrial ? "Fechar" : "Ajustar"}
+                                  </button>
+                                )}
+                                <Badge
+                                  className={
+                                    ten.plan_tier === "trial"
+                                      ? "shrink-0 bg-[#ea580c] text-[10px] uppercase text-white"
+                                      : ten.plan_tier === "free"
+                                      ? "shrink-0 bg-emerald-600 text-[10px] uppercase text-white"
+                                      : "shrink-0 bg-[#18345B] text-[10px] uppercase text-white"
+                                  }
+                                >
+                                  {ten.plan_label}
+                                </Badge>
+                              </div>
+                            </div>
+
+                            {isEditingThisTrial && (
+                              <div className="space-y-2 rounded-lg border border-[#ea580c]/30 bg-[#ea580c]/5 p-2.5">
+                                <div className="grid grid-cols-4 gap-1.5">
+                                  <div>
+                                    <label className="block text-[9px] font-semibold">
+                                      Talentos
+                                    </label>
+                                    <Input
+                                      type="number"
+                                      min={1}
+                                      value={editTrialTalentos}
+                                      onChange={(e) =>
+                                        setEditTrialTalentos(e.target.value)
+                                      }
+                                      className="h-7 bg-background px-1.5 text-xs"
+                                    />
+                                  </div>
+                                  <div>
+                                    <label className="block text-[9px] font-semibold">
+                                      Equipes
+                                    </label>
+                                    <Input
+                                      type="number"
+                                      min={1}
+                                      value={editTrialEquipes}
+                                      onChange={(e) =>
+                                        setEditTrialEquipes(e.target.value)
+                                      }
+                                      className="h-7 bg-background px-1.5 text-xs"
+                                    />
+                                  </div>
+                                  <div>
+                                    <label className="block text-[9px] font-semibold">
+                                      Processos
+                                    </label>
+                                    <Input
+                                      type="number"
+                                      min={1}
+                                      value={editTrialProcessos}
+                                      onChange={(e) =>
+                                        setEditTrialProcessos(e.target.value)
+                                      }
+                                      className="h-7 bg-background px-1.5 text-xs"
+                                    />
+                                  </div>
+                                  <div>
+                                    <label className="block text-[9px] font-semibold">
+                                      Usuários
+                                    </label>
+                                    <Input
+                                      type="number"
+                                      min={1}
+                                      value={editTrialUsuarios}
+                                      onChange={(e) =>
+                                        setEditTrialUsuarios(e.target.value)
+                                      }
+                                      className="h-7 bg-background px-1.5 text-xs"
+                                    />
+                                  </div>
+                                </div>
+                                <div className="flex justify-end">
+                                  <Button
+                                    size="sm"
+                                    disabled={savingTrialEdit}
+                                    onClick={async () => {
+                                      setSavingTrialEdit(true);
+                                      try {
+                                        const res = await fetch(
+                                          "/api/usuarios",
+                                          {
+                                            method: "POST",
+                                            headers: {
+                                              "Content-Type":
+                                                "application/json",
+                                            },
+                                            body: JSON.stringify({
+                                              action: "update-trial-quotas",
+                                              tenantId: ten.id,
+                                              max_talentos:
+                                                parseInt(
+                                                  editTrialTalentos,
+                                                  10
+                                                ) || 10,
+                                              max_equipes:
+                                                parseInt(
+                                                  editTrialEquipes,
+                                                  10
+                                                ) || 2,
+                                              max_processos:
+                                                parseInt(
+                                                  editTrialProcessos,
+                                                  10
+                                                ) || 2,
+                                              max_usuarios:
+                                                parseInt(
+                                                  editTrialUsuarios,
+                                                  10
+                                                ) || 1,
+                                            }),
+                                          }
+                                        );
+                                        const json = await res.json();
+                                        if (res.ok && json?.success) {
+                                          await syncUsuariosAndTenantsFromApi();
+                                          setEditingTrialTenantId(null);
+                                          setTenantActionFeedback({
+                                            type: "success",
+                                            text: `Limites do Trial "${ten.nome_empresa}" atualizados no Supabase!`,
+                                          });
+                                        }
+                                      } finally {
+                                        setSavingTrialEdit(false);
+                                      }
+                                    }}
+                                    className="h-7 bg-[#ea580c] text-[11px] text-white hover:bg-[#ea580c]/90"
+                                  >
+                                    {savingTrialEdit
+                                      ? "Salvando..."
+                                      : "Salvar Limites"}
+                                  </Button>
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
                     </div>
                   )}
                 </div>
 
-                {/* Planos Disponíveis Oficiais KantechRH */}
+                {/* Tabela / Catálogo de Planos Disponíveis KantechRH (`public.planos`) */}
                 <div className="space-y-2.5 pt-1">
                   <div className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-                    Planos Disponíveis KantechRH
+                    Tabela de Planos (`public.planos`)
                   </div>
                   {OFFICIAL_SAAS_PLANS.map((pl) => (
                     <div
                       key={pl.tier}
                       className={`rounded-xl border p-3.5 ${
-                        pl.destaque
+                        pl.configuravel
                           ? "border-[#ea580c]/50 bg-[#ea580c]/5"
+                          : pl.destaque
+                          ? "border-[#18345B]/40 bg-[#18345B]/5"
                           : pl.manualLiberado
                           ? "border-emerald-500/40 bg-emerald-500/5"
                           : "bg-muted/20"
                       }`}
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-1.5">
                           <span className="text-sm font-extrabold">
                             {pl.nome}
                           </span>
-                          {pl.manualLiberado && (
+                          {pl.ocultoNoSite && (
+                            <span className="rounded-full bg-[#ea580c]/15 px-2 py-0.5 text-[10px] font-bold text-[#ea580c]">
+                              Exclusivo SaaS • Oculto no site
+                            </span>
+                          )}
+                          {pl.manualLiberado && !pl.ocultoNoSite && (
                             <span className="rounded-full bg-emerald-600/15 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
                               Criação manual ativa
                             </span>
                           )}
                           {pl.destaque && (
-                            <span className="rounded-full bg-[#ea580c]/15 px-2 py-0.5 text-[10px] font-bold text-[#ea580c]">
+                            <span className="rounded-full bg-[#18345B]/15 px-2 py-0.5 text-[10px] font-bold text-[#18345B] dark:text-blue-300">
                               Mais Recomendado
                             </span>
                           )}
                         </div>
                         <Badge
                           className={
-                            pl.destaque
+                            pl.configuravel
                               ? "bg-[#ea580c] text-white"
                               : pl.manualLiberado
                               ? "bg-emerald-600 text-white"
@@ -3496,31 +3978,43 @@ export function PainelControleView({
                           <strong className="block text-foreground">
                             Usuários
                           </strong>
-                          {pl.maxUsuarios}{" "}
-                          {pl.maxUsuarios === 1 ? "usuário" : "usuários"}
+                          {pl.configuravel
+                            ? "Configurável"
+                            : `${pl.maxUsuarios} ${
+                                pl.maxUsuarios === 1 ? "usuário" : "usuários"
+                              }`}
                         </div>
                         <div>
                           <strong className="block text-foreground">
                             Talentos
                           </strong>
-                          {pl.maxTalentos} perfis
+                          {pl.configuravel
+                            ? "Configurável"
+                            : `${pl.maxTalentos} perfis`}
                         </div>
                         <div>
                           <strong className="block text-foreground">
                             Equipes
                           </strong>
-                          {pl.maxEquipes}{" "}
-                          {pl.maxEquipes === 1 ? "equipe" : "equipes"}
+                          {pl.configuravel
+                            ? "Configurável"
+                            : `${pl.maxEquipes} ${
+                                pl.maxEquipes === 1 ? "equipe" : "equipes"
+                              }`}
                         </div>
                         <div>
                           <strong className="block text-foreground">
                             Processos
                           </strong>
-                          {pl.maxProcessos}/ano
+                          {pl.configuravel
+                            ? "Configurável"
+                            : `${pl.maxProcessos}/ano`}
                         </div>
                       </div>
                       <div className="mt-1.5 text-[10px] text-muted-foreground">
-                        Duração do ciclo: {pl.duracao}
+                        {pl.configuravel
+                          ? "Cotas definidas por empresa ao criar ou ajustar o Tenant Trial"
+                          : `Duração do ciclo: ${pl.duracao}`}
                       </div>
                     </div>
                   ))}

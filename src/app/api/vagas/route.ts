@@ -3,7 +3,7 @@ import { getSupabaseAdmin, normalizeKey } from "@/lib/supabase";
 import { VAGAS_MOCK } from "@/lib/mock-data";
 import {
   getRequestTenantContext,
-  getPlanLimits,
+  getTenantPlanLimits,
   getCurrentMonthStartIso,
   UPGRADE_PLAN_URL,
 } from "@/lib/auth-security";
@@ -388,35 +388,48 @@ export async function POST(req: NextRequest) {
 
     const isEdit = Boolean(id && Number(id) > 0 && Number(id) < 1000000000);
 
-    // Se for um NOVO processo seletivo / vaga e o usuário não for adminkan, valida o limite mensal do plano
+    // Se for um NOVO processo seletivo / vaga e o usuário não for adminkan, valida o limite do plano (incluindo cotas customizadas do Trial)
     if (!isEdit && !ctx.isAdminKan) {
       const { data: tenantRow } = await supabaseAdmin
         .from("tenants")
-        .select("tier")
+        .select("tier, slug")
         .eq("id", resolvedTenantId)
         .maybeSingle();
 
-      const planLimits = getPlanLimits(tenantRow?.tier || ctx.tenantTier);
+      const planLimits = getTenantPlanLimits(tenantRow, ctx.tenantTier);
       const monthStartIso = getCurrentMonthStartIso();
 
-      const { count: monthCount } = await supabaseAdmin
-        .from("vagas")
-        .select("id", { count: "exact", head: true })
-        .eq("tenant_id", resolvedTenantId)
-        .gte("created_at", monthStartIso);
+      const [{ count: monthCount }, { count: totalCount }] = await Promise.all([
+        supabaseAdmin
+          .from("vagas")
+          .select("id", { count: "exact", head: true })
+          .eq("tenant_id", resolvedTenantId)
+          .gte("created_at", monthStartIso),
+        supabaseAdmin
+          .from("vagas")
+          .select("id", { count: "exact", head: true })
+          .eq("tenant_id", resolvedTenantId),
+      ]);
 
-      const currentCreatedThisMonth = monthCount ?? 0;
-      if (currentCreatedThisMonth >= planLimits.maxProcessosMes) {
+      const currentUsed =
+        planLimits.tier === "trial"
+          ? Math.max(totalCount ?? 0, monthCount ?? 0)
+          : monthCount ?? 0;
+
+      if (currentUsed >= planLimits.maxProcessosMes) {
         return NextResponse.json(
           {
             success: false,
             limitReached: true,
             resource: "processos",
             planName: planLimits.label,
-            currentCount: currentCreatedThisMonth,
+            currentCount: currentUsed,
             maxLimit: planLimits.maxProcessosMes,
             upgradeUrl: UPGRADE_PLAN_URL,
-            error: `Limite máximo mensal do Plano ${planLimits.label} atingido (${currentCreatedThisMonth}/${planLimits.maxProcessosMes} processos seletivos criados neste mês). Você continua com acesso completo à sua base criada. Faça o upgrade de plano se desejar continuar criando novos processos.`,
+            error:
+              planLimits.tier === "trial"
+                ? `Limite configurado do Plano TRIAL atingido (${currentUsed}/${planLimits.maxProcessosMes} processos seletivos liberados para teste). Faça o upgrade de plano para continuar criando novos processos.`
+                : `Limite máximo mensal do Plano ${planLimits.label} atingido (${currentUsed}/${planLimits.maxProcessosMes} processos seletivos criados neste mês). Você continua com acesso completo à sua base criada. Faça o upgrade de plano se desejar continuar criando novos processos.`,
           },
           { status: 403 }
         );

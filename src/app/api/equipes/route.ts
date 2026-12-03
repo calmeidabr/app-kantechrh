@@ -3,7 +3,7 @@ import { getSupabaseAdmin } from "@/lib/supabase";
 import { EQUIPES_MOCK } from "@/lib/mock-data";
 import {
   getRequestTenantContext,
-  getPlanLimits,
+  getTenantPlanLimits,
   getCurrentMonthStartIso,
   UPGRADE_PLAN_URL,
 } from "@/lib/auth-security";
@@ -82,7 +82,7 @@ export async function GET(req: NextRequest) {
       targetTenantId
         ? supabaseAdmin
             .from("tenants")
-            .select("tier")
+            .select("tier, slug")
             .eq("id", targetTenantId)
             .maybeSingle()
         : Promise.resolve({ data: null }),
@@ -104,7 +104,7 @@ export async function GET(req: NextRequest) {
       });
     }
 
-    const planLimits = getPlanLimits(tenantRow?.tier || ctx.tenantTier);
+    const planLimits = getTenantPlanLimits(tenantRow, ctx.tenantTier);
     const maxEquipesAllowed = ctx.isAdminKan
       ? 999999
       : planLimits.maxEquipesMes;
@@ -210,7 +210,7 @@ export async function POST(req: NextRequest) {
 
     const { data: tenantRow } = await supabaseAdmin
       .from("tenants")
-      .select("id, tier")
+      .select("id, tier, slug")
       .eq("id", validTenantId)
       .maybeSingle();
 
@@ -256,9 +256,9 @@ export async function POST(req: NextRequest) {
       if (byName?.id) existingId = Number(byName.id);
     }
 
-    // Se for uma NOVA equipe e o usuário não for adminkan, valida o limite do plano
+    // Se for uma NOVA equipe e o usuário não for adminkan, valida o limite do plano (incluindo cotas customizadas do Trial)
     if (!existingId && !ctx.isAdminKan) {
-      const planLimits = getPlanLimits(tenantRow?.tier || ctx.tenantTier);
+      const planLimits = getTenantPlanLimits(tenantRow, ctx.tenantTier);
       const monthStartIso = getCurrentMonthStartIso();
 
       const [{ count: monthCount }, { count: totalCount }] = await Promise.all([

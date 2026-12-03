@@ -188,7 +188,7 @@ const TABELAS_METADATA: Record<
     grupo: "Cadastros Principais (CRUD Admin)",
     primaryKey: "id",
     descricao:
-      "Configuração dos planos (Free, Start, Intermediário, Business, Pro, Alta Performance) com limites de talentos, equipes, processos seletivos, usuários e custo mensal.",
+      "Configuração dos planos (Free, Trial, Start, Intermediário, Business, Pro, Alta Performance) com limites de talentos, equipes, processos seletivos, usuários e custo mensal.",
     orderColumn: "custo_mensal",
   },
 };

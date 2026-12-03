@@ -1,9 +1,16 @@
 import crypto from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase";
-import { PLAN_LIMITS, getPlanLimits } from "@/lib/auth-security";
+import {
+  PLAN_LIMITS,
+  getPlanLimits,
+  getTenantPlanLimits,
+  encodeTrialSlug,
+} from "@/lib/auth-security";
 
 export const dynamic = "force-dynamic";
+
+const MANUAL_USER_ALLOWED_TIERS = new Set(["free", "trial"]);
 
 function normalizePlanTier(raw?: string | null): string {
   const norm = String(raw || "free")
@@ -20,26 +27,85 @@ function stripWorkspaceSuffix(name: string): string {
   return name.replace(/\s+workspace$/i, "").trim() || name.trim();
 }
 
+function clampPositiveInt(val: unknown, fallback: number): number {
+  const n = Math.floor(Number(val));
+  if (!Number.isFinite(n) || n < 1) return fallback;
+  return Math.min(n, 10000);
+}
+
 /**
  * GET /api/usuarios
- * Retorna todos os usuários de `public.usuarios` combinados com os tenants (`public.tenants`) e `auth.users`.
+ * Retorna todos os usuários (`public.usuarios`), tenants (`public.tenants` com uso e limites efetivos,
+ * incluindo cotas configuráveis do plano Trial) e planos (`public.planos`).
  */
 export async function GET() {
   try {
     const supabaseAdmin = getSupabaseAdmin();
 
-    const [{ data: usuariosData, error: usrErr }, { data: tenantsData }, { data: authList }] =
-      await Promise.all([
-        supabaseAdmin
-          .from("usuarios")
-          .select("*")
-          .order("created_at", { ascending: true }),
-        supabaseAdmin
-          .from("tenants")
-          .select("*")
-          .order("created_at", { ascending: false }),
-        supabaseAdmin.auth.admin.listUsers({ page: 1, perPage: 1000 }),
-      ]);
+    const [
+      { data: usuariosData, error: usrErr },
+      { data: tenantsData },
+      { data: authList },
+      { data: planosData },
+      { data: mapasRows },
+      { data: equipesRows },
+      { data: vagasRows },
+    ] = await Promise.all([
+      supabaseAdmin
+        .from("usuarios")
+        .select("*")
+        .order("created_at", { ascending: true }),
+      supabaseAdmin
+        .from("tenants")
+        .select("*")
+        .order("created_at", { ascending: false }),
+      supabaseAdmin.auth.admin.listUsers({ page: 1, perPage: 1000 }),
+      supabaseAdmin
+        .from("planos")
+        .select("*")
+        .order("custo_mensal", { ascending: true }),
+      supabaseAdmin.from("mapas_salvos").select("tenant_id"),
+      supabaseAdmin.from("equipes").select("tenant_id"),
+      supabaseAdmin.from("vagas").select("tenant_id"),
+    ]);
+
+    // Garante que o plano Trial conste em public.planos caso ainda não exista
+    const hasTrialInPlanos = (planosData || []).some(
+      (p: Record<string, unknown>) => String(p.id || "").toLowerCase() === "trial"
+    );
+    if (!hasTrialInPlanos) {
+      try {
+        await supabaseAdmin.from("planos").upsert({
+          id: "trial",
+          nome: "Trial",
+          max_usuarios: 1,
+          max_talentos: 10,
+          max_processos_ano: 2,
+          max_equipes: 2,
+          custo_mensal: 0,
+        });
+      } catch {
+        // ignore if RLS/permissions restrict
+      }
+    }
+
+    const talentosCountByTenant = new Map<string, number>();
+    for (const r of mapasRows || []) {
+      const tid = String((r as Record<string, unknown>).tenant_id || "");
+      if (tid) talentosCountByTenant.set(tid, (talentosCountByTenant.get(tid) || 0) + 1);
+    }
+
+    const equipesCountByTenant = new Map<string, number>();
+    for (const r of equipesRows || []) {
+      const tid = String((r as Record<string, unknown>).tenant_id || "");
+      if (tid) equipesCountByTenant.set(tid, (equipesCountByTenant.get(tid) || 0) + 1);
+    }
+
+    const vagasCountByTenant = new Map<string, number>();
+    for (const r of vagasRows || []) {
+      const tid = String((r as Record<string, unknown>).tenant_id || "");
+      if (tid) vagasCountByTenant.set(tid, (vagasCountByTenant.get(tid) || 0) + 1);
+    }
 
     const tenantsMap = new Map<string, Record<string, unknown>>();
     if (tenantsData) {
@@ -69,7 +135,9 @@ export async function GET() {
         : tId === "00000000-0000-0000-0000-000000000000"
         ? "alta_performance"
         : "free";
-      const planInfo = getPlanLimits(resolvedTier);
+      const planInfo = tenant
+        ? getTenantPlanLimits(tenant, resolvedTier)
+        : getPlanLimits(resolvedTier);
 
       return {
         id,
@@ -77,7 +145,7 @@ export async function GET() {
         nome_completo: String(row.nome_completo || row.usuario || "Usuário"),
         email: String(row.email || authUser?.email || ""),
         celular: String(row.celular || ""),
-        data_nascimento: String(row.data_nascimento || "01/01/1985"),
+        data_nascimento: String(row.data_nascimento || ""),
         empresa: String(
           row.empresa ||
             (tenant?.name ? stripWorkspaceSuffix(String(tenant.name)) : "") ||
@@ -110,8 +178,7 @@ export async function GET() {
 
     const tenants = (tenantsData || []).map((t: Record<string, unknown>) => {
       const tId = String(t.id);
-      const normalizedTier = normalizePlanTier(String(t.tier || "free"));
-      const limits = getPlanLimits(normalizedTier);
+      const limits = getTenantPlanLimits(t, "free");
       const tUsers = usuarios
         .filter((u) => u.tenant_id === tId && u.status === "Ativo")
         .map((u) => ({
@@ -125,12 +192,15 @@ export async function GET() {
         id: tId,
         name: String(t.name || "Organização"),
         slug: String(t.slug || "org"),
-        tier: normalizedTier,
+        tier: limits.tier,
         plan_label: limits.label,
         max_users: limits.maxUsuarios,
         max_talentos: limits.maxTalentosMes,
         max_equipes: limits.maxEquipesMes,
         max_processos: limits.maxProcessosMes,
+        used_talentos: talentosCountByTenant.get(tId) || 0,
+        used_equipes: equipesCountByTenant.get(tId) || 0,
+        used_processos: vagasCountByTenant.get(tId) || 0,
         created_at: String(t.created_at || "").slice(0, 10),
         usuarios: tUsers,
       };
@@ -141,6 +211,7 @@ export async function GET() {
       warning: usrErr?.message,
       usuarios,
       tenants,
+      planos: planosData || [],
     });
   } catch (err) {
     return NextResponse.json(
@@ -149,6 +220,7 @@ export async function GET() {
         error: err instanceof Error ? err.message : "Erro ao listar usuários",
         usuarios: [],
         tenants: [],
+        planos: [],
       },
       { status: 500 }
     );
@@ -158,17 +230,18 @@ export async function GET() {
 /**
  * POST /api/usuarios
  * Suporta:
- * - `action: "create-tenant"` -> Cria novo Tenant em `public.tenants` com plano compatível
+ * - `action: "create-tenant"` -> Cria novo Tenant em `public.tenants` (com cotas configuráveis se `tier === "trial"`)
+ * - `action: "update-trial-quotas"` -> Atualiza cotas de talentos, equipes, processos e usuários de um Tenant Trial
  * - `action: "update-tenant-tier"` -> Atualiza plano (`tier`) de um Tenant existente
  * - `action: "update-password"` -> Altera senha no Supabase Auth (`auth.users`)
- * - Criação / atualização de usuário vinculado a um Tenant existente (criação manual restrita ao plano `free`)
+ * - Criação / atualização completa de usuário vinculado a um Tenant existente (`free` ou `trial`)
  */
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
     const supabaseAdmin = getSupabaseAdmin();
 
-    // Ação 1: Criar novo Tenant com plano compatível
+    // Ação 1: Criar novo Tenant com plano compatível (incluindo Trial configurável)
     if (body.action === "create-tenant") {
       const rawName = String(body.name || body.nome_empresa || body.empresa || "").trim();
       if (!rawName) {
@@ -193,7 +266,7 @@ export async function POST(req: NextRequest) {
       }
 
       const normalizedTier = normalizePlanTier(rawTierInput);
-      const limits = getPlanLimits(normalizedTier);
+      const baseLimits = getPlanLimits(normalizedTier);
       const newTenantId = crypto.randomUUID();
       const slugBase =
         rawName
@@ -202,14 +275,40 @@ export async function POST(req: NextRequest) {
           .toLowerCase()
           .replace(/[^a-z0-9]+/g, "-")
           .replace(/(^-|-$)/g, "") || "tenant";
-      const slug = `${slugBase}-${Math.floor(1000 + Math.random() * 9000)}`;
+      const baseSlugWithRand = `${slugBase}-${Math.floor(1000 + Math.random() * 9000)}`;
+
+      let finalSlug = baseSlugWithRand;
+      if (normalizedTier === "trial") {
+        const trialQuotas = {
+          maxUsuarios: clampPositiveInt(body.max_usuarios, baseLimits.maxUsuarios),
+          maxTalentos: clampPositiveInt(body.max_talentos, baseLimits.maxTalentosMes),
+          maxEquipes: clampPositiveInt(body.max_equipes, baseLimits.maxEquipesMes),
+          maxProcessos: clampPositiveInt(body.max_processos, baseLimits.maxProcessosMes),
+        };
+        finalSlug = encodeTrialSlug(baseSlugWithRand, trialQuotas);
+
+        // Garante que o plano Trial exista na tabela public.planos
+        try {
+          await supabaseAdmin.from("planos").upsert({
+            id: "trial",
+            nome: "Trial",
+            max_usuarios: 1,
+            max_talentos: 10,
+            max_processos_ano: 2,
+            max_equipes: 2,
+            custo_mensal: 0,
+          });
+        } catch {
+          // ignore
+        }
+      }
 
       const { data: createdTenant, error: createTenantErr } = await supabaseAdmin
         .from("tenants")
         .insert({
           id: newTenantId,
           name: rawName,
-          slug,
+          slug: finalSlug,
           tier: normalizedTier,
         })
         .select("*")
@@ -222,6 +321,8 @@ export async function POST(req: NextRequest) {
         );
       }
 
+      const effectiveLimits = getTenantPlanLimits(createdTenant, normalizedTier);
+
       // Garante registro base da empresa em public.empresas para o novo Tenant
       const cleanCompanyName = stripWorkspaceSuffix(rawName);
       try {
@@ -229,7 +330,7 @@ export async function POST(req: NextRequest) {
           nome_empresa: cleanCompanyName,
           razao_social: cleanCompanyName,
           segmento: "Corporativo",
-          num_colaboradores: String(limits.maxTalentosMes),
+          num_colaboradores: String(effectiveLimits.maxTalentosMes),
           status: "Ativa",
           tenant_id: newTenantId,
           updated_at: new Date().toISOString(),
@@ -243,16 +344,74 @@ export async function POST(req: NextRequest) {
         tenant: {
           id: String(createdTenant.id || newTenantId),
           name: String(createdTenant.name || rawName),
-          slug: String(createdTenant.slug || slug),
-          tier: normalizedTier,
-          plan_label: limits.label,
-          max_users: limits.maxUsuarios,
-          max_talentos: limits.maxTalentosMes,
-          max_equipes: limits.maxEquipesMes,
-          max_processos: limits.maxProcessosMes,
+          slug: String(createdTenant.slug || finalSlug),
+          tier: effectiveLimits.tier,
+          plan_label: effectiveLimits.label,
+          max_users: effectiveLimits.maxUsuarios,
+          max_talentos: effectiveLimits.maxTalentosMes,
+          max_equipes: effectiveLimits.maxEquipesMes,
+          max_processos: effectiveLimits.maxProcessosMes,
+          used_talentos: 0,
+          used_equipes: 0,
+          used_processos: 0,
           created_at: String(createdTenant.created_at || new Date().toISOString()).slice(0, 10),
           usuarios: [],
         },
+      });
+    }
+
+    // Ação 1B: Atualizar limites configuráveis de um Tenant Trial existente
+    if (body.action === "update-trial-quotas") {
+      const tenantId = String(body.tenantId || body.id || "").trim();
+      if (!tenantId) {
+        return NextResponse.json(
+          { success: false, error: "tenantId é obrigatório." },
+          { status: 400 }
+        );
+      }
+
+      const { data: existingTenant } = await supabaseAdmin
+        .from("tenants")
+        .select("id, name, slug, tier")
+        .eq("id", tenantId)
+        .maybeSingle();
+
+      if (!existingTenant?.id) {
+        return NextResponse.json(
+          { success: false, error: "Tenant não localizado." },
+          { status: 404 }
+        );
+      }
+
+      const updatedQuotas = {
+        maxUsuarios: clampPositiveInt(body.max_usuarios, 1),
+        maxTalentos: clampPositiveInt(body.max_talentos, 10),
+        maxEquipes: clampPositiveInt(body.max_equipes, 2),
+        maxProcessos: clampPositiveInt(body.max_processos, 2),
+      };
+      const newSlug = encodeTrialSlug(String(existingTenant.slug || "trial"), updatedQuotas);
+
+      const { error: updErr } = await supabaseAdmin
+        .from("tenants")
+        .update({ tier: "trial", slug: newSlug })
+        .eq("id", tenantId);
+
+      if (updErr) {
+        return NextResponse.json(
+          { success: false, error: updErr.message },
+          { status: 400 }
+        );
+      }
+
+      return NextResponse.json({
+        success: true,
+        tenantId,
+        tier: "trial",
+        plan_label: "TRIAL",
+        max_users: updatedQuotas.maxUsuarios,
+        max_talentos: updatedQuotas.maxTalentos,
+        max_equipes: updatedQuotas.maxEquipes,
+        max_processos: updatedQuotas.maxProcessos,
       });
     }
 
@@ -318,11 +477,28 @@ export async function POST(req: NextRequest) {
         );
       }
       const normalizedTier = normalizePlanTier(tier);
-      const limits = getPlanLimits(normalizedTier);
-      const { error } = await supabaseAdmin
+      const { data: currentTenant } = await supabaseAdmin
         .from("tenants")
-        .update({ tier: normalizedTier })
-        .eq("id", tenantId);
+        .select("slug")
+        .eq("id", tenantId)
+        .maybeSingle();
+
+      const updateFields: Record<string, unknown> = { tier: normalizedTier };
+      if (normalizedTier === "trial") {
+        updateFields.slug = encodeTrialSlug(String(currentTenant?.slug || "trial"), {
+          maxUsuarios: clampPositiveInt(body.max_usuarios, 1),
+          maxTalentos: clampPositiveInt(body.max_talentos, 10),
+          maxEquipes: clampPositiveInt(body.max_equipes, 2),
+          maxProcessos: clampPositiveInt(body.max_processos, 2),
+        });
+      }
+
+      const { data: updatedTenant, error } = await supabaseAdmin
+        .from("tenants")
+        .update(updateFields)
+        .eq("id", tenantId)
+        .select("tier, slug")
+        .maybeSingle();
 
       if (error) {
         return NextResponse.json(
@@ -330,9 +506,11 @@ export async function POST(req: NextRequest) {
           { status: 400 }
         );
       }
+
+      const limits = getTenantPlanLimits(updatedTenant, normalizedTier);
       return NextResponse.json({
         success: true,
-        tier: normalizedTier,
+        tier: limits.tier,
         plan_label: limits.label,
         max_users: limits.maxUsuarios,
         max_talentos: limits.maxTalentosMes,
@@ -341,7 +519,7 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    // Ação 4: Criar novo usuário manual ou atualizar usuário existente
+    // Ação 4: Criar novo usuário manual ou atualizar usuário existente (todos os campos)
     const {
       id,
       usuario,
@@ -377,7 +555,7 @@ export async function POST(req: NextRequest) {
     const cleanEmail =
       cleanEmailInput || `${cleanUser.toLowerCase()}@mundokan.com.br`;
 
-    // Verificar se é edição de usuário já existente (por ID explícito ou quando não é action === "create-user")
+    // Verificar se é edição de usuário já existente
     let existingUser: Record<string, unknown> | null = null;
     if (id) {
       const { data: byId } = await supabaseAdmin
@@ -397,8 +575,15 @@ export async function POST(req: NextRequest) {
 
     const isCreatingNewUser = !existingUser || body.action === "create-user";
 
-    // Se estiver criando um novo usuário manualmente, exige Tenant existente do plano FREE
-    let resolvedTenant: { id: string; name: string; tier: string } | null = null;
+    // Se estiver criando um novo usuário manualmente, exige Tenant existente do plano FREE ou TRIAL
+    let resolvedTenant: {
+      id: string;
+      name: string;
+      tier: string;
+      slug?: string;
+    } | null = null;
+    let isFirstTenantUser = true;
+
     if (isCreatingNewUser) {
       // Verifica duplicidade de login ou e-mail em public.usuarios
       const [{ data: dupLogin }, { data: dupEmail }] = await Promise.all([
@@ -443,7 +628,7 @@ export async function POST(req: NextRequest) {
         return NextResponse.json(
           {
             success: false,
-            error: "Selecione um Tenant existente para vincular o novo usuário.",
+            error: "Selecione um Tenant existente (plano FREE ou TRIAL) para vincular o novo usuário.",
           },
           { status: 400 }
         );
@@ -451,7 +636,7 @@ export async function POST(req: NextRequest) {
 
       const { data: tenantRow } = await supabaseAdmin
         .from("tenants")
-        .select("id, name, tier")
+        .select("id, name, tier, slug")
         .eq("id", selectedTenantId)
         .maybeSingle();
 
@@ -465,32 +650,34 @@ export async function POST(req: NextRequest) {
         );
       }
 
-      const normalizedTenantTier = normalizePlanTier(String(tenantRow.tier || "free"));
-      const planLimits = getPlanLimits(normalizedTenantTier);
+      const planLimits = getTenantPlanLimits(tenantRow, "free");
 
-      // Regra de negócio atual: permitir criação manual de usuários somente para o plano FREE
-      if (normalizedTenantTier !== "free") {
+      // Regra de negócio: permitir criação manual de usuários somente para os planos FREE e TRIAL
+      if (!MANUAL_USER_ALLOWED_TIERS.has(planLimits.tier)) {
         return NextResponse.json(
           {
             success: false,
-            error: `Por enquanto, a criação manual de usuários é permitida somente para o plano FREE. O Tenant "${tenantRow.name}" está no plano ${planLimits.label}.`,
+            error: `Por enquanto, a criação manual de usuários é permitida somente para os planos FREE e TRIAL. O Tenant "${tenantRow.name}" está no plano ${planLimits.label}.`,
           },
           { status: 403 }
         );
       }
 
-      // Verifica limite de usuários ativos do plano no Tenant selecionado
+      // Verifica limite de usuários ativos configurado para o plano no Tenant selecionado
       const { count: activeTenantUsersCount } = await supabaseAdmin
         .from("usuarios")
         .select("id", { count: "exact", head: true })
         .eq("tenant_id", selectedTenantId)
         .neq("status", "Inativo");
 
-      if ((activeTenantUsersCount ?? 0) >= planLimits.maxUsuarios) {
+      const currentUsers = activeTenantUsersCount ?? 0;
+      isFirstTenantUser = currentUsers === 0;
+
+      if (currentUsers >= planLimits.maxUsuarios) {
         return NextResponse.json(
           {
             success: false,
-            error: `O Tenant "${tenantRow.name}" já atingiu o limite de ${planLimits.maxUsuarios} usuário(s) do plano ${planLimits.label}. Crie um novo Tenant FREE para cadastrar outro usuário.`,
+            error: `O Tenant "${tenantRow.name}" já atingiu o limite de ${planLimits.maxUsuarios} usuário(s) do plano ${planLimits.label}.`,
           },
           { status: 400 }
         );
@@ -509,25 +696,29 @@ export async function POST(req: NextRequest) {
       resolvedTenant = {
         id: String(tenantRow.id),
         name: String(tenantRow.name || "Workspace"),
-        tier: normalizedTenantTier,
+        tier: planLimits.tier,
+        slug: String(tenantRow.slug || ""),
       };
-    } else if (tenant_id && String(tenant_id).trim() && String(tenant_id) !== String(existingUser?.tenant_id || "")) {
-      // Se estiver alterando o Tenant de um usuário existente manualmente, também valida plano FREE (exceto adminkan)
+    } else if (
+      tenant_id &&
+      String(tenant_id).trim() &&
+      String(tenant_id) !== String(existingUser?.tenant_id || "")
+    ) {
       const isTargetAdminKan =
         String(existingUser?.usuario || cleanUser).trim().toLowerCase() === "adminkan";
       const { data: newTenantRow } = await supabaseAdmin
         .from("tenants")
-        .select("id, name, tier")
+        .select("id, name, tier, slug")
         .eq("id", String(tenant_id).trim())
         .maybeSingle();
 
       if (newTenantRow?.id) {
-        const normTier = normalizePlanTier(String(newTenantRow.tier || "free"));
-        if (!isTargetAdminKan && normTier !== "free") {
+        const planLimits = getTenantPlanLimits(newTenantRow, "free");
+        if (!isTargetAdminKan && !MANUAL_USER_ALLOWED_TIERS.has(planLimits.tier)) {
           return NextResponse.json(
             {
               success: false,
-              error: `Por enquanto, a vinculação manual de usuários é permitida somente para Tenants do plano FREE.`,
+              error: "Por enquanto, a vinculação manual de usuários é permitida somente para Tenants dos planos FREE e TRIAL.",
             },
             { status: 403 }
           );
@@ -535,15 +726,19 @@ export async function POST(req: NextRequest) {
         resolvedTenant = {
           id: String(newTenantRow.id),
           name: String(newTenantRow.name || "Workspace"),
-          tier: normTier,
+          tier: planLimits.tier,
+          slug: String(newTenantRow.slug || ""),
         };
       }
     }
 
     let authId = existingUser?.id ? String(existingUser.id) : id ? String(id) : "";
-    const resolvedEmpresaName = resolvedTenant
-      ? stripWorkspaceSuffix(resolvedTenant.name)
-      : String(empresa || existingUser?.empresa || "Mundo Kan").trim();
+    const resolvedEmpresaName =
+      empresa && String(empresa).trim()
+        ? String(empresa).trim()
+        : resolvedTenant
+        ? stripWorkspaceSuffix(resolvedTenant.name)
+        : String(existingUser?.empresa || "Mundo Kan").trim();
 
     if (isCreatingNewUser) {
       const { data: createdAuth, error: createAuthErr } =
@@ -559,7 +754,6 @@ export async function POST(req: NextRequest) {
 
       if (createAuthErr) {
         if (createAuthErr.message.toLowerCase().includes("already")) {
-          // Caso o e-mail tenha ficado órfão em auth.users sem registro em public.usuarios, localiza e atualiza a senha
           const { data: allAuth } = await supabaseAdmin.auth.admin.listUsers({
             page: 1,
             perPage: 1000,
@@ -613,22 +807,43 @@ export async function POST(req: NextRequest) {
       (tenant_id ? String(tenant_id) : "") ||
       (targetRow?.tenant_id ? String(targetRow.tenant_id) : "00000000-0000-0000-0000-000000000000");
 
+    const cleanCelular =
+      celular !== undefined
+        ? String(celular).trim() || null
+        : (targetRow?.celular ?? null);
+    const cleanDataNasc =
+      data_nascimento !== undefined
+        ? String(data_nascimento).trim() || null
+        : (targetRow?.data_nascimento ?? null);
+    const cleanCargo =
+      cargo !== undefined && String(cargo).trim()
+        ? String(cargo).trim()
+        : String(targetRow?.cargo || "Gestor Corporativo");
+    const cleanDepto =
+      departamento !== undefined && String(departamento).trim()
+        ? String(departamento).trim()
+        : String(targetRow?.departamento || "Diretoria Executiva");
+
     const userPayload: Record<string, unknown> = {
       usuario: cleanUser,
-      nome_completo: nome_completo || targetRow?.nome_completo || cleanUser,
+      nome_completo:
+        (nome_completo && String(nome_completo).trim()) ||
+        String(targetRow?.nome_completo || cleanUser),
       email: cleanEmail,
-      celular: celular ?? targetRow?.celular ?? null,
-      data_nascimento: data_nascimento ?? targetRow?.data_nascimento ?? null,
+      celular: cleanCelular,
+      data_nascimento: cleanDataNasc,
       empresa: resolvedEmpresaName,
-      cargo: cargo ?? targetRow?.cargo ?? "Gestor Corporativo",
-      departamento: departamento ?? targetRow?.departamento ?? "Diretoria Executiva",
+      cargo: cleanCargo,
+      departamento: cleanDepto,
       direitos: direitos || targetRow?.direitos || "Editor",
       status: status || targetRow?.status || "Ativo",
       grupo:
         grupo ||
         (finalTenantId !== "00000000-0000-0000-0000-000000000000" ? "Empresas" : "Geral"),
       tenant_id: finalTenantId,
-      is_main_user: Boolean(targetRow?.is_main_user ?? true),
+      is_main_user: isCreatingNewUser
+        ? isFirstTenantUser
+        : Boolean(targetRow?.is_main_user ?? true),
       updated_at: new Date().toISOString(),
     };
 
@@ -672,11 +887,33 @@ export async function POST(req: NextRequest) {
       savedUser = data as Record<string, unknown>;
     }
 
-    const effectiveTier = resolvedTenant?.tier || "free";
+    // Atualiza dados de contato da empresa em public.empresas se for novo usuário principal do Tenant
+    if (isCreatingNewUser && resolvedTenant?.id) {
+      try {
+        await supabaseAdmin
+          .from("empresas")
+          .update({
+            responsavel_nome: String(userPayload.nome_completo || ""),
+            responsavel_email: cleanEmail,
+            responsavel_celular: cleanCelular || "",
+            email: cleanEmail,
+            telefone: cleanCelular || "",
+            updated_at: new Date().toISOString(),
+          })
+          .eq("tenant_id", resolvedTenant.id);
+      } catch {
+        // ignore non-critical sync
+      }
+    }
+
+    const effectivePlan = resolvedTenant
+      ? getTenantPlanLimits(resolvedTenant, resolvedTenant.tier)
+      : getPlanLimits("free");
+
     const enrichedUser = {
       ...savedUser,
-      plano: effectiveTier,
-      plano_label: getPlanLimits(effectiveTier).label,
+      plano: effectivePlan.tier,
+      plano_label: effectivePlan.label,
       tenant_name: resolvedTenant?.name || resolvedEmpresaName,
     };
 

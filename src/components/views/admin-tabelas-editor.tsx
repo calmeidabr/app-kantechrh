@@ -202,7 +202,7 @@ const TABELAS_LISTA: TabelaOption[] = [
     grupo: "Cadastros Principais (CRUD Admin)",
     primaryKey: "id",
     descricao:
-      "Configuração dos planos (Free, Start, Intermediário, Business, Pro, Alta Performance) com quantidade de talentos, equipes, processos seletivos por mês, usuários e custo mensal.",
+      "Configuração dos planos (Free, Trial, Start, Intermediário, Business, Pro, Alta Performance) com quantidade de talentos, equipes, processos seletivos por mês, usuários e custo mensal.",
   },
 ];
 

@@ -5,7 +5,7 @@ import { invalidateDiagnosticoCache } from "@/lib/diagnostico-cache";
 import { invalidateFotoCache, setFotoCache } from "@/lib/foto-cache";
 import {
   getRequestTenantContext,
-  getPlanLimits,
+  getTenantPlanLimits,
   getCurrentMonthStartIso,
   UPGRADE_PLAN_URL,
 } from "@/lib/auth-security";
@@ -583,35 +583,48 @@ export async function POST(req: NextRequest) {
       .limit(1)
       .maybeSingle();
 
-    // Se for um NOVO cadastro e o usuário não for adminkan, valida o limite mensal do plano
+    // Se for um NOVO cadastro e o usuário não for adminkan, valida o limite do plano (incluindo cotas customizadas do Trial)
     if (!existingMapa?.id && !ctx.isAdminKan) {
       const { data: tenantRow } = await supabaseAdmin
         .from("tenants")
-        .select("tier")
+        .select("tier, slug")
         .eq("id", effectiveTenantId)
         .maybeSingle();
 
-      const planLimits = getPlanLimits(tenantRow?.tier || ctx.tenantTier);
+      const planLimits = getTenantPlanLimits(tenantRow, ctx.tenantTier);
       const monthStartIso = getCurrentMonthStartIso();
 
-      const { count: monthCount } = await supabaseAdmin
-        .from("mapas_salvos")
-        .select("id", { count: "exact", head: true })
-        .eq("tenant_id", effectiveTenantId)
-        .gte("criado_em", monthStartIso);
+      const [{ count: monthCount }, { count: totalCount }] = await Promise.all([
+        supabaseAdmin
+          .from("mapas_salvos")
+          .select("id", { count: "exact", head: true })
+          .eq("tenant_id", effectiveTenantId)
+          .gte("criado_em", monthStartIso),
+        supabaseAdmin
+          .from("mapas_salvos")
+          .select("id", { count: "exact", head: true })
+          .eq("tenant_id", effectiveTenantId),
+      ]);
 
-      const currentCreatedThisMonth = monthCount ?? 0;
-      if (currentCreatedThisMonth >= planLimits.maxTalentosMes) {
+      const currentUsed =
+        planLimits.tier === "trial"
+          ? Math.max(totalCount ?? 0, monthCount ?? 0)
+          : monthCount ?? 0;
+
+      if (currentUsed >= planLimits.maxTalentosMes) {
         return NextResponse.json(
           {
             success: false,
             limitReached: true,
             resource: "talentos",
             planName: planLimits.label,
-            currentCount: currentCreatedThisMonth,
+            currentCount: currentUsed,
             maxLimit: planLimits.maxTalentosMes,
             upgradeUrl: UPGRADE_PLAN_URL,
-            error: `Limite máximo mensal do Plano ${planLimits.label} atingido (${currentCreatedThisMonth}/${planLimits.maxTalentosMes} talentos criados neste mês). Você continua com acesso completo à sua base criada. Faça o upgrade de plano se desejar continuar cadastrando.`,
+            error:
+              planLimits.tier === "trial"
+                ? `Limite configurado do Plano TRIAL atingido (${currentUsed}/${planLimits.maxTalentosMes} talentos liberados para teste). Faça o upgrade de plano para continuar cadastrando novos talentos.`
+                : `Limite máximo mensal do Plano ${planLimits.label} atingido (${currentUsed}/${planLimits.maxTalentosMes} talentos criados neste mês). Você continua com acesso completo à sua base criada. Faça o upgrade de plano se desejar continuar cadastrando.`,
           },
           { status: 403 }
         );
