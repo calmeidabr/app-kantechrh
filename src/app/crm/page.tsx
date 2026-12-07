@@ -2,8 +2,10 @@
 
 import React, { useState, useEffect, useMemo, useCallback } from "react";
 import {
+  Activity,
   Briefcase,
   Building2,
+  Camera,
   Check,
   ChevronRight,
   Copy,
@@ -12,6 +14,8 @@ import {
   Download,
   Edit3,
   ExternalLink,
+  FileSpreadsheet,
+  Linkedin,
   Lock,
   LogOut,
   Mail,
@@ -28,6 +32,7 @@ import {
   Target,
   Trash2,
   TrendingUp,
+  Upload,
   UserPlus,
   Users,
   X,
@@ -46,6 +51,7 @@ import {
   CrmEmpresasSection,
   type CrmEmpresaItem,
 } from "@/components/crm/crm-empresas-section";
+import { CrmImportContatosModal } from "@/components/crm/crm-import-contatos-modal";
 
 interface CrmAdminUser {
   id: string;
@@ -64,6 +70,8 @@ interface CrmContato {
   celular: string;
   cargo_funcao: string;
   empresa: string;
+  linkedin: string;
+  foto_url: string;
   origem_contato: string;
   created_at: string;
   updated_at?: string;
@@ -118,10 +126,15 @@ CREATE TABLE IF NOT EXISTS public.contatos (
   celular TEXT DEFAULT '',
   cargo_funcao TEXT DEFAULT '',
   empresa TEXT DEFAULT '',
+  linkedin TEXT NOT NULL DEFAULT '',
+  foto_url TEXT NOT NULL DEFAULT '',
   origem_contato TEXT NOT NULL DEFAULT 'Cadastro Geral',
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+ALTER TABLE public.contatos ADD COLUMN IF NOT EXISTS linkedin TEXT NOT NULL DEFAULT '';
+ALTER TABLE public.contatos ADD COLUMN IF NOT EXISTS foto_url TEXT NOT NULL DEFAULT '';
 
 CREATE TABLE IF NOT EXISTS public.oportunidades (
   id BIGSERIAL PRIMARY KEY,
@@ -237,9 +250,9 @@ export default function CrmKantechPage() {
   const [loginLoading, setLoginLoading] = useState(false);
   const [loginError, setLoginError] = useState<string | null>(null);
 
-  // Sessão ativa do CRM: Contatos | Oportunidades | Empresas | Campanhas
+  // Sessão ativa do CRM: Contatos | Oportunidades | Empresas | Campanhas | Movimentos
   const [activeTab, setActiveTab] = useState<
-    "contatos" | "oportunidades" | "empresas" | "campanhas"
+    "contatos" | "oportunidades" | "empresas" | "campanhas" | "movimentos"
   >("contatos");
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -275,7 +288,10 @@ export default function CrmKantechPage() {
   const [formCelular, setFormCelular] = useState("");
   const [formCargo, setFormCargo] = useState("");
   const [formEmpresa, setFormEmpresa] = useState("");
+  const [formLinkedin, setFormLinkedin] = useState("");
+  const [formFotoUrl, setFormFotoUrl] = useState("");
   const [formOrigem, setFormOrigem] = useState<string>("Cadastro Geral");
+  const [showImportContatosModal, setShowImportContatosModal] = useState(false);
 
   // Filtros - Aba Oportunidades
   const [searchOportunidades, setSearchOportunidades] = useState("");
@@ -534,6 +550,34 @@ export default function CrmKantechPage() {
   }, [contatos, oportunidades, listaEmpresasSelect]);
 
   // Ações de Contato
+  const handleContatoFotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      setErrorMsg("Selecione um arquivo de imagem válido (JPG, PNG ou WebP).");
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const size = 256;
+        const canvas = document.createElement("canvas");
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return;
+        const minSide = Math.min(img.width, img.height);
+        const sx = (img.width - minSide) / 2;
+        const sy = (img.height - minSide) / 2;
+        ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+        setFormFotoUrl(canvas.toDataURL("image/jpeg", 0.82));
+      };
+      img.src = String(reader.result || "");
+    };
+    reader.readAsDataURL(file);
+  };
+
   const openNovoContato = () => {
     setEditingContatoId(null);
     setFormNome("");
@@ -542,6 +586,8 @@ export default function CrmKantechPage() {
     setFormCelular("");
     setFormCargo("");
     setFormEmpresa("");
+    setFormLinkedin("");
+    setFormFotoUrl("");
     setFormOrigem("Cadastro Geral");
     setErrorMsg(null);
     setShowContatoModal(true);
@@ -555,6 +601,8 @@ export default function CrmKantechPage() {
     setFormCelular(c.celular || "");
     setFormCargo(c.cargo_funcao || "");
     setFormEmpresa(c.empresa || "");
+    setFormLinkedin(c.linkedin || "");
+    setFormFotoUrl(c.foto_url || "");
     setFormOrigem(c.origem_contato || "Cadastro Geral");
     setErrorMsg(null);
     setShowContatoModal(true);
@@ -583,6 +631,8 @@ export default function CrmKantechPage() {
           celular: formCelular.trim(),
           cargo_funcao: formCargo.trim(),
           empresa: formEmpresa.trim(),
+          linkedin: formLinkedin.trim(),
+          foto_url: formFotoUrl.trim(),
           origem_contato: formOrigem,
         }),
       });
@@ -912,7 +962,7 @@ export default function CrmKantechPage() {
 
   // AMBIENTE AUTENTICADO DO CRM (Estrutura de Menus idêntica ao App Principal)
   const navItems: {
-    id: "contatos" | "oportunidades" | "empresas" | "campanhas";
+    id: "contatos" | "oportunidades" | "empresas" | "campanhas" | "movimentos";
     label: string;
     icon: React.ReactNode;
     badge?: string;
@@ -943,6 +993,13 @@ export default function CrmKantechPage() {
       id: "campanhas",
       label: "Campanhas",
       icon: <Megaphone className="h-4 w-4" />,
+      badge: "Em breve",
+      badgeVariant: "orange",
+    },
+    {
+      id: "movimentos",
+      label: "Movimentos",
+      icon: <Activity className="h-4 w-4" />,
       badge: "Em breve",
       badgeVariant: "orange",
     },
@@ -1081,7 +1138,9 @@ export default function CrmKantechPage() {
       ? "Oportunidades"
       : activeTab === "empresas"
       ? "Empresas"
-      : "Campanhas";
+      : activeTab === "campanhas"
+      ? "Campanhas"
+      : "Movimentos";
 
   return (
     <div className="flex min-h-screen w-full bg-[#f8fafc] dark:bg-[#090d16] text-slate-900 dark:text-slate-100">
@@ -1323,7 +1382,16 @@ export default function CrmKantechPage() {
             </div>
 
             {activeTab === "contatos" ? (
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setShowImportContatosModal(true)}
+                  className="h-9 text-xs font-semibold border-[#18345B]/30 text-[#18345B] dark:text-blue-300"
+                >
+                  <FileSpreadsheet className="mr-1.5 h-3.5 w-3.5" />
+                  Importar Excel (.xls)
+                </Button>
                 <Button
                   variant="outline"
                   size="sm"
@@ -1433,13 +1501,44 @@ export default function CrmKantechPage() {
                           className="hover:bg-slate-50/80 dark:hover:bg-slate-900/40"
                         >
                           <td className="px-3.5 py-3">
-                            <div className="font-bold text-slate-900 dark:text-white">
-                              {c.nome}{" "}
-                              {c.sobrenome && (
-                                <span className="font-semibold">
-                                  {c.sobrenome}
-                                </span>
+                            <div className="flex items-center gap-2.5">
+                              {c.foto_url ? (
+                                <img
+                                  src={c.foto_url}
+                                  alt={c.nome}
+                                  className="h-8 w-8 rounded-full object-cover border border-slate-200 dark:border-slate-700 shrink-0"
+                                />
+                              ) : (
+                                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#18345B]/10 text-[11px] font-bold text-[#18345B] dark:bg-blue-500/20 dark:text-blue-300">
+                                  {(c.nome?.[0] || "C").toUpperCase()}
+                                  {(c.sobrenome?.[0] || "").toUpperCase()}
+                                </div>
                               )}
+                              <div className="min-w-0">
+                                <div className="font-bold text-slate-900 dark:text-white truncate">
+                                  {c.nome}{" "}
+                                  {c.sobrenome && (
+                                    <span className="font-semibold">
+                                      {c.sobrenome}
+                                    </span>
+                                  )}
+                                </div>
+                                {c.linkedin && (
+                                  <a
+                                    href={
+                                      c.linkedin.startsWith("http")
+                                        ? c.linkedin
+                                        : `https://${c.linkedin}`
+                                    }
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#0A66C2] hover:underline mt-0.5"
+                                  >
+                                    <Linkedin className="h-3 w-3" />
+                                    LinkedIn
+                                  </a>
+                                )}
+                              </div>
                             </div>
                           </td>
                           <td className="px-3 py-3">
@@ -1779,8 +1878,39 @@ export default function CrmKantechPage() {
             </div>
           </Card>
         )}
+
+        {/* =====================================================================
+            SESSÃO 5: MOVIMENTOS (EM BREVE)
+        ====================================================================== */}
+        {activeTab === "movimentos" && (
+          <Card className="p-10 text-center space-y-3 border-dashed">
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#18345B]/10 text-[#18345B] dark:bg-blue-500/15 dark:text-blue-300">
+              <Activity className="h-6 w-6" />
+            </div>
+            <div className="inline-flex items-center gap-1.5 rounded-full border border-[#ea580c]/30 bg-[#ea580c]/10 px-3 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#ea580c]">
+              Próxima Etapa
+            </div>
+            <h2 className="text-lg font-extrabold text-slate-900 dark:text-white">
+              Sessão de Movimentos
+            </h2>
+            <p className="mx-auto max-w-md text-xs text-slate-500 leading-relaxed">
+              Esta área já está estruturada no menu do CRM para acompanharmos todas as movimentações, interações, follow-ups e histórico comercial na próxima etapa.
+            </p>
+          </Card>
+        )}
       </main>
       </div>
+
+      {showImportContatosModal && (
+        <CrmImportContatosModal
+          onClose={() => setShowImportContatosModal(false)}
+          onImported={async (msg) => {
+            setErrorMsg(null);
+            setFeedbackMsg(msg);
+            await loadCrmData();
+          }}
+        />
+      )}
 
       {/* =====================================================================
           MODAL: NOVO / EDITAR CONTATO (ABA CADASTROS)
@@ -1809,6 +1939,50 @@ export default function CrmKantechPage() {
             </div>
 
             <form onSubmit={handleSaveContato} className="space-y-3.5">
+              {/* Upload de Foto do Contato */}
+              <div className="flex items-center gap-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/40 p-3">
+                {formFotoUrl ? (
+                  <img
+                    src={formFotoUrl}
+                    alt="Foto do contato"
+                    className="h-14 w-14 rounded-full object-cover border-2 border-[#18345B]/30 shrink-0"
+                  />
+                ) : (
+                  <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-[#18345B]/10 text-[#18345B] dark:bg-blue-500/15 dark:text-blue-300">
+                    <Camera className="h-5 w-5" />
+                  </div>
+                )}
+                <div className="flex-1 min-w-0">
+                  <div className="text-xs font-bold text-slate-800 dark:text-slate-200">
+                    Foto do Contato
+                  </div>
+                  <p className="text-[11px] text-slate-500">
+                    JPG, PNG ou WebP (salva automaticamente na tabela contatos).
+                  </p>
+                  <div className="mt-1.5 flex items-center gap-2">
+                    <label className="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 text-[11px] font-semibold hover:bg-slate-100 dark:hover:bg-slate-800">
+                      <Upload className="h-3 w-3" />
+                      {formFotoUrl ? "Trocar Foto" : "Enviar Foto"}
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={handleContatoFotoUpload}
+                        className="hidden"
+                      />
+                    </label>
+                    {formFotoUrl && (
+                      <button
+                        type="button"
+                        onClick={() => setFormFotoUrl("")}
+                        className="text-[11px] font-semibold text-rose-600 hover:underline"
+                      >
+                        Remover
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <label className="mb-1 block text-xs font-semibold">
@@ -1888,18 +2062,32 @@ export default function CrmKantechPage() {
                 </div>
               </div>
 
-              <div>
-                <label className="mb-1 block text-xs font-semibold">
-                  Origem do Contato
-                </label>
-                <select
-                  value={formOrigem}
-                  onChange={(e) => setFormOrigem(e.target.value)}
-                  className="h-9 w-full rounded-md border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 px-3 text-xs font-medium"
-                >
-                  <option value="Cadastro Geral">Cadastro Geral</option>
-                  <option value="Campanha Descubra">Campanha Descubra</option>
-                </select>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-xs font-semibold">
+                    LinkedIn
+                  </label>
+                  <Input
+                    value={formLinkedin}
+                    onChange={(e) => setFormLinkedin(e.target.value)}
+                    placeholder="https://linkedin.com/in/perfil"
+                    className="h-9 text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-semibold">
+                    Origem do Contato
+                  </label>
+                  <select
+                    value={formOrigem}
+                    onChange={(e) => setFormOrigem(e.target.value)}
+                    className="h-9 w-full rounded-md border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 px-3 text-xs font-medium"
+                  >
+                    <option value="Cadastro Geral">Cadastro Geral</option>
+                    <option value="Campanha Descubra">Campanha Descubra</option>
+                    <option value="Importação Excel">Importação Excel</option>
+                  </select>
+                </div>
               </div>
 
               <div className="flex justify-end gap-2 pt-3">

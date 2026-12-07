@@ -12,6 +12,8 @@ export interface CrmContato {
   celular: string;
   cargo_funcao: string;
   empresa: string;
+  linkedin: string;
+  foto_url: string;
   origem_contato: string;
   created_at: string;
   updated_at?: string;
@@ -211,6 +213,8 @@ async function readContatos(): Promise<{
         celular: String(r.celular || ""),
         cargo_funcao: String(r.cargo_funcao || ""),
         empresa: String(r.empresa || ""),
+        linkedin: String(r.linkedin || ""),
+        foto_url: String(r.foto_url || ""),
         origem_contato: String(r.origem_contato || "Cadastro Geral"),
         created_at: String(r.created_at || new Date().toISOString()),
         updated_at: r.updated_at ? String(r.updated_at) : undefined,
@@ -242,6 +246,8 @@ async function readContatos(): Promise<{
         celular: String(p.celular || ""),
         cargo_funcao: String(p.cargo_funcao || ""),
         empresa: String(p.empresa || ""),
+        linkedin: String(p.linkedin || ""),
+        foto_url: String(p.foto_url || ""),
         origem_contato: String(p.origem_contato || "Cadastro Geral"),
         created_at: String(p.created_at || row.created_at || new Date().toISOString()),
         updated_at: p.updated_at ? String(p.updated_at) : undefined,
@@ -613,6 +619,8 @@ async function syncCampanhaLeadsIntoCrm(
         celular,
         cargo_funcao: cargo,
         empresa,
+        linkedin: "",
+        foto_url: "",
         origem_contato: "Campanha Descubra",
         created_at: String(m.criado_em || new Date().toISOString()),
       };
@@ -756,6 +764,8 @@ export async function POST(req: NextRequest) {
       const celular = String(body.celular || "").trim();
       const cargo_funcao = String(body.cargo_funcao || "").trim();
       const empresa = String(body.empresa || "").trim();
+      const linkedin = String(body.linkedin || "").trim();
+      const foto_url = String(body.foto_url || "").trim();
       const origem_contato =
         String(body.origem_contato || "Cadastro Geral").trim() ||
         "Cadastro Geral";
@@ -774,6 +784,8 @@ export async function POST(req: NextRequest) {
         celular,
         cargo_funcao,
         empresa,
+        linkedin,
+        foto_url,
         origem_contato,
         updated_at: nowIso,
       };
@@ -781,12 +793,25 @@ export async function POST(req: NextRequest) {
       const isFallbackId = String(id || "").startsWith("fb_");
 
       if (id && !isFallbackId) {
-        const { data, error } = await supabase
+        let { data, error } = await supabase
           .from("contatos")
           .update(payload)
           .eq("id", id)
           .select("*")
           .single();
+
+        // Se as novas colunas linkedin/foto_url ainda não existirem na tabela, tenta sem elas
+        if (error && String(error.message || "").toLowerCase().includes("column")) {
+          const { linkedin: _l, foto_url: _f, ...legacyPayload } = payload;
+          const retry = await supabase
+            .from("contatos")
+            .update(legacyPayload)
+            .eq("id", id)
+            .select("*")
+            .single();
+          data = retry.data;
+          error = retry.error;
+        }
 
         if (!error && data) {
           return NextResponse.json({ success: true, contato: data });
@@ -798,11 +823,22 @@ export async function POST(req: NextRequest) {
           );
         }
       } else if (!id) {
-        const { data, error } = await supabase
+        let { data, error } = await supabase
           .from("contatos")
           .insert({ ...payload, created_at: nowIso })
           .select("*")
           .single();
+
+        if (error && String(error.message || "").toLowerCase().includes("column")) {
+          const { linkedin: _l, foto_url: _f, ...legacyPayload } = payload;
+          const retry = await supabase
+            .from("contatos")
+            .insert({ ...legacyPayload, created_at: nowIso })
+            .select("*")
+            .single();
+          data = retry.data;
+          error = retry.error;
+        }
 
         if (!error && data) {
           return NextResponse.json({ success: true, contato: data });
@@ -865,6 +901,84 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({
         success: true,
         contato: { id: `fb_${fbCreated.id}`, ...descJson },
+      });
+    }
+
+    if (entity === "contatos_lote") {
+      const lista = Array.isArray(body.contatos) ? body.contatos : [];
+      if (lista.length === 0) {
+        return NextResponse.json(
+          { success: false, error: "Nenhum contato encontrado para importação." },
+          { status: 400 }
+        );
+      }
+
+      const existingRes = await readContatos();
+      const existingEmails = new Set(
+        existingRes.items
+          .map((c) => c.email.trim().toLowerCase())
+          .filter(Boolean)
+      );
+
+      let importados = 0;
+      let ignoradosDuplicados = 0;
+      let invalidos = 0;
+      const fbTenant = existingRes.nativeTable
+        ? ""
+        : await resolveFallbackTenantId();
+
+      for (const raw of lista) {
+        const nome = String(raw?.nome || "").trim();
+        if (!nome) {
+          invalidos++;
+          continue;
+        }
+        const email = String(raw?.email || "").trim().toLowerCase();
+        if (email && existingEmails.has(email)) {
+          ignoradosDuplicados++;
+          continue;
+        }
+        if (email) existingEmails.add(email);
+
+        const rowPayload = {
+          nome,
+          sobrenome: String(raw?.sobrenome || "").trim(),
+          email,
+          celular: String(raw?.celular || "").trim(),
+          cargo_funcao: String(raw?.cargo_funcao || "").trim(),
+          empresa: String(raw?.empresa || "").trim(),
+          linkedin: String(raw?.linkedin || "").trim(),
+          foto_url: String(raw?.foto_url || "").trim(),
+          origem_contato:
+            String(raw?.origem_contato || "Importação Excel").trim() ||
+            "Importação Excel",
+          created_at: nowIso,
+          updated_at: nowIso,
+        };
+
+        if (existingRes.nativeTable) {
+          let { error } = await supabase.from("contatos").insert(rowPayload);
+          if (error && String(error.message || "").toLowerCase().includes("column")) {
+            const { linkedin: _l, foto_url: _f, ...legacyRow } = rowPayload;
+            const retry = await supabase.from("contatos").insert(legacyRow);
+            error = retry.error;
+          }
+          if (!error) importados++;
+        } else {
+          const { error } = await supabase.from("cadastros").insert({
+            tenant_id: fbTenant,
+            nome: FALLBACK_CONTATO_TAG,
+            descricao: JSON.stringify(rowPayload),
+          });
+          if (!error) importados++;
+        }
+      }
+
+      return NextResponse.json({
+        success: true,
+        importados,
+        ignoradosDuplicados,
+        invalidos,
       });
     }
 

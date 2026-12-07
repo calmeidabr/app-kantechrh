@@ -5,6 +5,7 @@ import {
   Building2,
   Check,
   Edit3,
+  FileSpreadsheet,
   Link2,
   Loader2,
   Mail,
@@ -18,6 +19,7 @@ import {
   Users,
   X,
 } from "lucide-react";
+import { CrmImportCnpjsModal } from "@/components/crm/crm-import-cnpjs-modal";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -129,6 +131,9 @@ export function CrmEmpresasSection({
   const [assocSearch, setAssocSearch] = useState("");
   const [assocSelectedIds, setAssocSelectedIds] = useState<string[]>([]);
   const [savingAssoc, setSavingAssoc] = useState(false);
+
+  // Modal Importar CNPJs em Lote (.xls/.xlsx)
+  const [showImportCnpjs, setShowImportCnpjs] = useState(false);
 
   const empresasFiltradas = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -467,14 +472,25 @@ export function CrmEmpresasSection({
                 Cadastre empresas pelo CNPJ com preenchimento automático e associe contatos do CRM.
               </CardDescription>
             </div>
-            <Button
-              size="sm"
-              onClick={openNovaEmpresa}
-              className="bg-[#18345B] hover:bg-[#142C52] text-white text-xs font-bold"
-            >
-              <Plus className="mr-1.5 h-3.5 w-3.5" />
-              Adicionar Empresa
-            </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setShowImportCnpjs(true)}
+                className="text-xs font-semibold border-[#18345B]/30 text-[#18345B] dark:text-blue-300"
+              >
+                <FileSpreadsheet className="mr-1.5 h-3.5 w-3.5" />
+                Importar CNPJs (.xls)
+              </Button>
+              <Button
+                size="sm"
+                onClick={openNovaEmpresa}
+                className="bg-[#18345B] hover:bg-[#142C52] text-white text-xs font-bold"
+              >
+                <Plus className="mr-1.5 h-3.5 w-3.5" />
+                Adicionar Empresa
+              </Button>
+            </div>
           </div>
 
           <div className="pt-2">
@@ -1012,6 +1028,17 @@ export function CrmEmpresasSection({
             </div>
           </div>
         </div>
+      )}
+
+      {showImportCnpjs && (
+        <CrmImportCnpjsModal
+          existingCnpjs={empresas.map((e) => e.cnpj)}
+          onClose={() => setShowImportCnpjs(false)}
+          onCompleted={async (msg) => {
+            onFeedback(msg);
+            await onReload();
+          }}
+        />
       )}
     </div>
   );

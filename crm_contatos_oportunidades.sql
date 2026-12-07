@@ -12,10 +12,15 @@ CREATE TABLE IF NOT EXISTS public.contatos (
     celular TEXT NOT NULL DEFAULT '',
     cargo_funcao TEXT NOT NULL DEFAULT '',
     empresa TEXT NOT NULL DEFAULT '',
+    linkedin TEXT NOT NULL DEFAULT '',
+    foto_url TEXT NOT NULL DEFAULT '',
     origem_contato TEXT NOT NULL DEFAULT 'Cadastro Geral',
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+ALTER TABLE public.contatos ADD COLUMN IF NOT EXISTS linkedin TEXT NOT NULL DEFAULT '';
+ALTER TABLE public.contatos ADD COLUMN IF NOT EXISTS foto_url TEXT NOT NULL DEFAULT '';
 
 CREATE INDEX IF NOT EXISTS idx_contatos_email ON public.contatos (LOWER(email));
 CREATE INDEX IF NOT EXISTS idx_contatos_empresa ON public.contatos (empresa);
