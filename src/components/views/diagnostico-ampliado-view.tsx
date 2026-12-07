@@ -6,7 +6,7 @@ import {
   Zap,
   Compass,
   AlertTriangle,
-  Cpu,
+  Waves,
   ChevronDown,
   ChevronRight,
   Lightbulb,
@@ -164,6 +164,42 @@ function renderEixoIcon(iconClass: string, color: string) {
     default:
       return <Target className="h-4 w-4 shrink-0" style={style} />;
   }
+}
+
+function getKanKind(kanNome?: string | null): "criacao" | "movimento" | "finalidade" {
+  const norm = (kanNome || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+  if (norm.includes("criac")) return "criacao";
+  if (norm.includes("movim")) return "movimento";
+  return "finalidade";
+}
+
+function renderKanIcon(
+  kanNome?: string | null,
+  className = "h-4 w-4 shrink-0 text-[#f97316]"
+) {
+  const kind = getKanKind(kanNome);
+  if (kind === "criacao") return <Lightbulb className={className} />;
+  if (kind === "movimento") return <Waves className={className} />;
+  return <Target className={className} />;
+}
+
+function getKanSvgHtml(
+  kanNome?: string | null,
+  color = "#f97316",
+  size = 14
+): string {
+  const kind = getKanKind(kanNome);
+  const attrs = `xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:-2px;flex-shrink:0;"`;
+  if (kind === "criacao") {
+    return `<svg ${attrs}><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/></svg>`;
+  }
+  if (kind === "movimento") {
+    return `<svg ${attrs}><path d="M2 6c.6.5 1.2 1 2.5 1C7 7 7 5 9.5 5c2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/><path d="M2 12c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/><path d="M2 18c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/></svg>`;
+  }
+  return `<svg ${attrs}><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>`;
 }
 
 export function DiagnosticoAmpliadoView({
@@ -704,7 +740,7 @@ export function DiagnosticoAmpliadoView({
     </table>
     <div style="display:flex;align-items:center;justify-content:space-between;gap:20px;background:rgba(251,146,60,0.04);padding:14px 20px;">
       <div style="min-width:140px;">
-        <div style="font-size:11px;font-weight:600;color:#64748b;margin-bottom:2px;">🔥 KAN</div>
+        <div style="font-size:11px;font-weight:600;color:#64748b;margin-bottom:2px;display:flex;align-items:center;gap:5px;">${getKanSvgHtml(diagInd.kan_nome, "#f97316", 14)} <span>KAN</span></div>
         <div style="font-size:18px;font-weight:800;color:#f97316;">${esc(diagInd.kan_nome)}</div>
       </div>
       <div style="flex:1;font-size:12px;color:#475569;line-height:1.45;border-left:1px solid rgba(251,146,60,0.3);padding-left:16px;">
@@ -1429,12 +1465,17 @@ export function DiagnosticoAmpliadoView({
                   <tr className="bg-[#fb923c]/[0.03]">
                     <td className="border-r border-[#fb923c]/35 px-4 py-4 align-top">
                       <div className="flex items-center gap-2 text-xs font-semibold text-slate-600 dark:text-slate-300">
-                        <Cpu className="h-4 w-4 shrink-0 text-[#f97316]" />
+                        {renderKanIcon(
+                          diagEquipeMap[equipeMembrosTalentos[0]?.nome]?.kan_nome ||
+                            equipeMembrosTalentos[0]?.kan_nome,
+                          "h-4 w-4 shrink-0 text-[#f97316]"
+                        )}
                         <span>KAN</span>
                       </div>
                     </td>
                     {equipeMembrosTalentos.map((m, cIdx) => {
                       const d = diagEquipeMap[m.nome];
+                      const memberKan = d?.kan_nome || m.kan_nome.toUpperCase();
                       const isLastCol =
                         cIdx === equipeMembrosTalentos.length - 1;
                       return (
@@ -1444,8 +1485,9 @@ export function DiagnosticoAmpliadoView({
                             !isLastCol ? "border-r border-[#fb923c]/35" : ""
                           }`}
                         >
-                          <div className="text-base font-bold tracking-tight text-[#f97316]">
-                            {d?.kan_nome || m.kan_nome.toUpperCase()}
+                          <div className="flex items-center gap-1.5 text-base font-bold tracking-tight text-[#f97316]">
+                            {renderKanIcon(memberKan, "h-4 w-4 shrink-0 text-[#f97316]")}
+                            <span>{memberKan}</span>
                           </div>
                           {d?.kan_desc && (
                             <div className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
@@ -1893,7 +1935,7 @@ export function DiagnosticoAmpliadoView({
                 <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 md:gap-6 bg-[#fb923c]/[0.03] px-5 py-4 md:px-6">
                   <div className="min-w-[170px]">
                     <div className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-slate-500 dark:text-slate-400">
-                      <Cpu className="h-4 w-4 text-[#f97316]" />
+                      {renderKanIcon(diagInd.kan_nome, "h-4 w-4 shrink-0 text-[#f97316]")}
                       <span>KAN</span>
                     </div>
                     <div className="text-xl font-bold tracking-tight text-[#f97316]">

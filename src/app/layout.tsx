@@ -18,6 +18,23 @@ export const metadata: Metadata = {
     shortcut: "/icon-kantech.png",
     apple: "/icon-kantech.png",
   },
+  openGraph: {
+    title: "KantechRH — Inteligência Comportamental & Gestão de Talentos",
+    description:
+      "Plataforma corporativa de diagnóstico comportamental, mapeamento de Soft Skills e engenharia de equipes de alta performance.",
+    images: [
+      {
+        url: "https://www.kantechrh.com.br/assets/thumb_pagina.jpg",
+        width: 1024,
+        height: 1024,
+        alt: "KAN — A sua potencialidade máxima",
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    images: ["https://www.kantechrh.com.br/assets/thumb_pagina.jpg"],
+  },
 };
 
 export default function RootLayout({

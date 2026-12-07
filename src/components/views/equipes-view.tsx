@@ -21,6 +21,9 @@ import {
   Eye,
   AlertTriangle,
   Award,
+  Lightbulb,
+  Waves,
+  Target,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -1818,7 +1821,13 @@ export function EquipesView({
                                                 <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
                                                   Elemento KAN:
                                                 </span>
-                                                <span className="text-xs font-black tracking-tight text-[#f97316]">
+                                                <span className="inline-flex items-center gap-1 text-xs font-black tracking-tight text-[#f97316]">
+                                                  {(() => {
+                                                    const kn = (d?.kan_nome || m.kan_nome || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+                                                    if (kn.includes("criac")) return <Lightbulb className="h-3.5 w-3.5 shrink-0" />;
+                                                    if (kn.includes("movim")) return <Waves className="h-3.5 w-3.5 shrink-0" />;
+                                                    return <Target className="h-3.5 w-3.5 shrink-0" />;
+                                                  })()}
                                                   {(d?.kan_nome || m.kan_nome).toUpperCase()}
                                                 </span>
                                               </div>
@@ -1985,8 +1994,14 @@ export function EquipesView({
                                       const d = getDiagForMember(m.nome);
                                       return (
                                         <div>
-                                          <div className="text-base font-bold tracking-tight text-[#f97316]">
-                                            {(d?.kan_nome || m.kan_nome).toUpperCase()}
+                                          <div className="flex items-center gap-1.5 text-base font-bold tracking-tight text-[#f97316]">
+                                            {(() => {
+                                              const kn = (d?.kan_nome || m.kan_nome || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+                                              if (kn.includes("criac")) return <Lightbulb className="h-4 w-4 shrink-0" />;
+                                              if (kn.includes("movim")) return <Waves className="h-4 w-4 shrink-0" />;
+                                              return <Target className="h-4 w-4 shrink-0" />;
+                                            })()}
+                                            <span>{(d?.kan_nome || m.kan_nome).toUpperCase()}</span>
                                           </div>
                                           {d?.kan_desc && (
                                             <div className="mt-1 text-xs font-normal leading-relaxed text-slate-600 dark:text-slate-300">

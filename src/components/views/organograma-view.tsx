@@ -33,6 +33,9 @@ import {
   ZoomIn,
   ZoomOut,
   RotateCcw,
+  Lightbulb,
+  Waves,
+  Target,
 } from "lucide-react";
 import {
   Card,
@@ -2805,8 +2808,14 @@ export function OrganogramaView({
                                         key={t.id}
                                         className="border-r border-slate-200 px-3 py-2.5 text-center dark:border-slate-800"
                                       >
-                                        <div className="font-extrabold text-[#ea580c]">
-                                          {(d?.kan_nome || t.kan_nome).toUpperCase()}
+                                        <div className="inline-flex items-center justify-center gap-1.5 font-extrabold text-[#ea580c]">
+                                          {(() => {
+                                            const kn = (d?.kan_nome || t.kan_nome || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+                                            if (kn.includes("criac")) return <Lightbulb className="h-4 w-4 shrink-0" />;
+                                            if (kn.includes("movim")) return <Waves className="h-4 w-4 shrink-0" />;
+                                            return <Target className="h-4 w-4 shrink-0" />;
+                                          })()}
+                                          <span>{(d?.kan_nome || t.kan_nome).toUpperCase()}</span>
                                         </div>
                                         {d?.kan_desc && (
                                           <div className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
