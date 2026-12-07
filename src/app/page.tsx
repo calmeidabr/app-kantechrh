@@ -1162,6 +1162,23 @@ export default function KantechApp() {
                 onClick={() => navigateTo("Painel de Controle")}
               />
             </nav>
+
+            {/* Menu CRM abaixo de todos os menus — exclusivo para adminkan */}
+            <div className="mt-3 border-t border-slate-200/80 dark:border-slate-800/80 pt-2.5">
+              <SidebarItem
+                icon={<Briefcase className="h-4 w-4 text-[#ea580c]" />}
+                label="CRM"
+                active={false}
+                collapsed={isCollapsed}
+                hasChevron
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  if (typeof window !== "undefined") {
+                    window.location.href = "/crm?relogin=1";
+                  }
+                }}
+              />
+            </div>
           </div>
         )}
       </div>

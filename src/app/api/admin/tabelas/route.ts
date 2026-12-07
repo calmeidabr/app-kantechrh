@@ -191,6 +191,22 @@ const TABELAS_METADATA: Record<
       "Configuração dos planos (Free, Trial, Start, Intermediário, Business, Pro, Alta Performance) com limites de talentos, equipes, processos seletivos, usuários e custo mensal.",
     orderColumn: "custo_mensal",
   },
+  contatos: {
+    nomeAmigavel: "Contatos (CRM Kantech)",
+    grupo: "Cadastros Principais (CRUD Admin)",
+    primaryKey: "id",
+    descricao:
+      "Cadastros de leads e contatos do CRM KantechRH (Nome, Sobrenome, E-mail, Celular, Cargo/Função, Empresa, Origem do Contato).",
+    orderColumn: "created_at",
+  },
+  oportunidades: {
+    nomeAmigavel: "Oportunidades (CRM Kantech)",
+    grupo: "Cadastros Principais (CRUD Admin)",
+    primaryKey: "id",
+    descricao:
+      "Pipeline comercial de oportunidades por empresa com numeração crescente, status atual, resultado de fechamento, valor de consultoria e valor mensal.",
+    orderColumn: "numero",
+  },
 };
 
 /**

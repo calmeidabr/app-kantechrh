@@ -3001,6 +3001,7 @@ export function PainelControleView({
                           onChange={(e) => setNewUserDireito(e.target.value)}
                           className="h-8 w-full rounded-md border bg-background px-2 text-xs"
                         >
+                          <option value="Admin">Admin (Acesso CRM)</option>
                           <option value="Editor">Editor (Padrão Empresa)</option>
                           <option value="Analista">Analista</option>
                           <option value="Comum">Comum</option>
@@ -3360,6 +3361,7 @@ export function PainelControleView({
                                 <option value="admin master">
                                   admin master
                                 </option>
+                                <option value="Admin">Admin</option>
                                 <option value="Editor">Editor</option>
                                 <option value="Analista">Analista</option>
                                 <option value="Comum">Comum</option>

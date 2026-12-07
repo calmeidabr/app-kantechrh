@@ -1,0 +1,907 @@
+import { NextRequest, NextResponse } from "next/server";
+import { getSupabaseAdmin } from "@/lib/supabase";
+import { CRM_SESSION_COOKIE, verifyCrmToken } from "@/app/api/crm/auth/route";
+
+export const dynamic = "force-dynamic";
+
+export interface CrmContato {
+  id: number | string;
+  nome: string;
+  sobrenome: string;
+  email: string;
+  celular: string;
+  cargo_funcao: string;
+  empresa: string;
+  origem_contato: string;
+  created_at: string;
+  updated_at?: string;
+}
+
+export type OportunidadeStatus =
+  | "Nutrição"
+  | "Contato Inicial"
+  | "Demonstração"
+  | "Proposta"
+  | "Negociação"
+  | "Fechamento";
+
+export type FechamentoResultado = "Em andamento" | "Ganho" | "Perdido";
+
+export interface CrmOportunidade {
+  id: number | string;
+  numero: number;
+  empresa: string;
+  nome_oportunidade: string;
+  status_atual: OportunidadeStatus;
+  status_fechamento: FechamentoResultado;
+  valor_consultoria: number;
+  valor_mensal: number;
+  created_at: string;
+  updated_at?: string;
+}
+
+const FALLBACK_CONTATO_TAG = "__crm_contato__";
+const FALLBACK_OPORTUNIDADE_TAG = "__crm_oportunidade__";
+
+const STATUS_VALIDOS: OportunidadeStatus[] = [
+  "Nutrição",
+  "Contato Inicial",
+  "Demonstração",
+  "Proposta",
+  "Negociação",
+  "Fechamento",
+];
+
+const FECHAMENTO_VALIDOS: FechamentoResultado[] = [
+  "Em andamento",
+  "Ganho",
+  "Perdido",
+];
+
+function isMissingTableError(err: { code?: string; message?: string } | null): boolean {
+  if (!err) return false;
+  const code = String(err.code || "");
+  const msg = String(err.message || "").toLowerCase();
+  return (
+    code === "PGRST205" ||
+    code === "42P01" ||
+    msg.includes("could not find the table") ||
+    msg.includes("does not exist")
+  );
+}
+
+function splitFullName(fullName: string): { nome: string; sobrenome: string } {
+  const parts = String(fullName || "")
+    .trim()
+    .replace(/\s+/g, " ")
+    .split(" ")
+    .filter(Boolean);
+  if (parts.length === 0) return { nome: "Contato", sobrenome: "" };
+  if (parts.length === 1) return { nome: parts[0], sobrenome: "" };
+  return { nome: parts[0], sobrenome: parts.slice(1).join(" ") };
+}
+
+function parseMoney(val: unknown): number {
+  if (typeof val === "number") return Number.isFinite(val) ? Math.max(0, val) : 0;
+  const s = String(val ?? "")
+    .trim()
+    .replace(/[R$\s]/g, "");
+  if (!s) return 0;
+  const normalized =
+    s.includes(",") && s.includes(".")
+      ? s.replace(/\./g, "").replace(",", ".")
+      : s.includes(",")
+      ? s.replace(",", ".")
+      : s;
+  const n = parseFloat(normalized);
+  return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) / 100 : 0;
+}
+
+async function resolveFallbackTenantId(): Promise<string> {
+  const supabase = getSupabaseAdmin();
+  const { data: campTenant } = await supabase
+    .from("tenants")
+    .select("id")
+    .ilike("name", "CampanhaDiagnostico")
+    .limit(1)
+    .maybeSingle();
+  if (campTenant?.id) return String(campTenant.id);
+
+  const { data: anyTenant } = await supabase
+    .from("tenants")
+    .select("id")
+    .limit(1)
+    .maybeSingle();
+  return String(anyTenant?.id || "6233c193-7e92-466a-a475-500cb801b1ab");
+}
+
+async function readContatos(): Promise<{
+  nativeTable: boolean;
+  items: CrmContato[];
+}> {
+  const supabase = getSupabaseAdmin();
+  const { data, error } = await supabase
+    .from("contatos")
+    .select("*")
+    .order("created_at", { ascending: false });
+
+  if (!error) {
+    // Migrar automaticamente eventuais registros gravados na tabela de contingência
+    try {
+      const { data: fbRows } = await supabase
+        .from("cadastros")
+        .select("id, descricao, created_at")
+        .eq("nome", FALLBACK_CONTATO_TAG);
+
+      if (Array.isArray(fbRows) && fbRows.length > 0) {
+        const existingEmails = new Set(
+          (data || [])
+            .map((r: Record<string, unknown>) =>
+              String(r.email || "").trim().toLowerCase()
+            )
+            .filter(Boolean)
+        );
+        for (const fb of fbRows) {
+          try {
+            const parsed = JSON.parse(String(fb.descricao || "{}"));
+            const emailKey = String(parsed.email || "").trim().toLowerCase();
+            if (!emailKey || !existingEmails.has(emailKey)) {
+              const { data: ins } = await supabase
+                .from("contatos")
+                .insert({
+                  nome: String(parsed.nome || "Contato"),
+                  sobrenome: String(parsed.sobrenome || ""),
+                  email: String(parsed.email || ""),
+                  celular: String(parsed.celular || ""),
+                  cargo_funcao: String(parsed.cargo_funcao || ""),
+                  empresa: String(parsed.empresa || ""),
+                  origem_contato: String(
+                    parsed.origem_contato || "Cadastro Geral"
+                  ),
+                  created_at: parsed.created_at || fb.created_at,
+                })
+                .select("*")
+                .single();
+              if (ins) {
+                (data as Record<string, unknown>[]).unshift(ins);
+                if (emailKey) existingEmails.add(emailKey);
+              }
+            }
+            await supabase.from("cadastros").delete().eq("id", fb.id);
+          } catch {
+            // ignore malformed fallback row
+          }
+        }
+      }
+    } catch {
+      // ignore fallback check errors
+    }
+
+    const items: CrmContato[] = (data || []).map(
+      (r: Record<string, unknown>) => ({
+        id: r.id as number | string,
+        nome: String(r.nome || ""),
+        sobrenome: String(r.sobrenome || ""),
+        email: String(r.email || ""),
+        celular: String(r.celular || ""),
+        cargo_funcao: String(r.cargo_funcao || ""),
+        empresa: String(r.empresa || ""),
+        origem_contato: String(r.origem_contato || "Cadastro Geral"),
+        created_at: String(r.created_at || new Date().toISOString()),
+        updated_at: r.updated_at ? String(r.updated_at) : undefined,
+      })
+    );
+    return { nativeTable: true, items };
+  }
+
+  if (!isMissingTableError(error)) {
+    throw new Error(error.message);
+  }
+
+  // Fallback transparente em public.cadastros enquanto a migration SQL não for executada
+  const { data: fbData } = await supabase
+    .from("cadastros")
+    .select("id, descricao, created_at")
+    .eq("nome", FALLBACK_CONTATO_TAG)
+    .order("created_at", { ascending: false });
+
+  const items: CrmContato[] = [];
+  for (const row of fbData || []) {
+    try {
+      const p = JSON.parse(String(row.descricao || "{}"));
+      items.push({
+        id: `fb_${row.id}`,
+        nome: String(p.nome || ""),
+        sobrenome: String(p.sobrenome || ""),
+        email: String(p.email || ""),
+        celular: String(p.celular || ""),
+        cargo_funcao: String(p.cargo_funcao || ""),
+        empresa: String(p.empresa || ""),
+        origem_contato: String(p.origem_contato || "Cadastro Geral"),
+        created_at: String(p.created_at || row.created_at || new Date().toISOString()),
+        updated_at: p.updated_at ? String(p.updated_at) : undefined,
+      });
+    } catch {
+      // ignore
+    }
+  }
+  return { nativeTable: false, items };
+}
+
+async function readOportunidades(): Promise<{
+  nativeTable: boolean;
+  items: CrmOportunidade[];
+}> {
+  const supabase = getSupabaseAdmin();
+  const { data, error } = await supabase
+    .from("oportunidades")
+    .select("*")
+    .order("numero", { ascending: true });
+
+  if (!error) {
+    // Migrar oportunidades da tabela de contingência caso existam
+    try {
+      const { data: fbRows } = await supabase
+        .from("cadastros")
+        .select("id, descricao, created_at")
+        .eq("nome", FALLBACK_OPORTUNIDADE_TAG)
+        .order("id", { ascending: true });
+
+      if (Array.isArray(fbRows) && fbRows.length > 0) {
+        let maxNum = (data || []).reduce(
+          (acc: number, r: Record<string, unknown>) =>
+            Math.max(acc, Number(r.numero) || 0),
+          0
+        );
+        for (const fb of fbRows) {
+          try {
+            const p = JSON.parse(String(fb.descricao || "{}"));
+            maxNum += 1;
+            const { data: ins } = await supabase
+              .from("oportunidades")
+              .insert({
+                numero: Number(p.numero) || maxNum,
+                empresa: String(p.empresa || ""),
+                nome_oportunidade: String(p.nome_oportunidade || ""),
+                status_atual: String(p.status_atual || "Nutrição"),
+                status_fechamento: String(
+                  p.status_fechamento || "Em andamento"
+                ),
+                valor_consultoria: parseMoney(p.valor_consultoria),
+                valor_mensal: parseMoney(p.valor_mensal),
+                created_at: p.created_at || fb.created_at,
+              })
+              .select("*")
+              .single();
+            if (ins) {
+              (data as Record<string, unknown>[]).push(ins);
+            }
+            await supabase.from("cadastros").delete().eq("id", fb.id);
+          } catch {
+            // ignore
+          }
+        }
+      }
+    } catch {
+      // ignore
+    }
+
+    const items: CrmOportunidade[] = (data || []).map(
+      (r: Record<string, unknown>, idx: number) => ({
+        id: r.id as number | string,
+        numero: Number(r.numero) || idx + 1,
+        empresa: String(r.empresa || ""),
+        nome_oportunidade: String(r.nome_oportunidade || ""),
+        status_atual: (STATUS_VALIDOS.includes(
+          String(r.status_atual) as OportunidadeStatus
+        )
+          ? String(r.status_atual)
+          : "Nutrição") as OportunidadeStatus,
+        status_fechamento: (FECHAMENTO_VALIDOS.includes(
+          String(r.status_fechamento) as FechamentoResultado
+        )
+          ? String(r.status_fechamento)
+          : "Em andamento") as FechamentoResultado,
+        valor_consultoria: parseMoney(r.valor_consultoria),
+        valor_mensal: parseMoney(r.valor_mensal),
+        created_at: String(r.created_at || new Date().toISOString()),
+        updated_at: r.updated_at ? String(r.updated_at) : undefined,
+      })
+    );
+    return { nativeTable: true, items };
+  }
+
+  if (!isMissingTableError(error)) {
+    throw new Error(error.message);
+  }
+
+  const { data: fbData } = await supabase
+    .from("cadastros")
+    .select("id, descricao, created_at")
+    .eq("nome", FALLBACK_OPORTUNIDADE_TAG)
+    .order("id", { ascending: true });
+
+  const items: CrmOportunidade[] = [];
+  for (const row of fbData || []) {
+    try {
+      const p = JSON.parse(String(row.descricao || "{}"));
+      items.push({
+        id: `fb_${row.id}`,
+        numero: Number(p.numero) || items.length + 1,
+        empresa: String(p.empresa || ""),
+        nome_oportunidade: String(p.nome_oportunidade || ""),
+        status_atual: (STATUS_VALIDOS.includes(
+          String(p.status_atual) as OportunidadeStatus
+        )
+          ? String(p.status_atual)
+          : "Nutrição") as OportunidadeStatus,
+        status_fechamento: (FECHAMENTO_VALIDOS.includes(
+          String(p.status_fechamento) as FechamentoResultado
+        )
+          ? String(p.status_fechamento)
+          : "Em andamento") as FechamentoResultado,
+        valor_consultoria: parseMoney(p.valor_consultoria),
+        valor_mensal: parseMoney(p.valor_mensal),
+        created_at: String(p.created_at || row.created_at || new Date().toISOString()),
+        updated_at: p.updated_at ? String(p.updated_at) : undefined,
+      });
+    } catch {
+      // ignore
+    }
+  }
+  items.sort((a, b) => a.numero - b.numero);
+  return { nativeTable: false, items };
+}
+
+/**
+ * Sincroniza automaticamente participantes existentes do Tenant CampanhaDiagnostico
+ * para que todos os leads da landing page apareçam em Contatos com origem "Campanha Descubra".
+ */
+async function syncCampanhaLeadsIntoCrm(
+  existingContatos: CrmContato[],
+  nativeTable: boolean
+): Promise<CrmContato[]> {
+  try {
+    const supabase = getSupabaseAdmin();
+    const { data: campTenant } = await supabase
+      .from("tenants")
+      .select("id")
+      .ilike("name", "CampanhaDiagnostico")
+      .limit(1)
+      .maybeSingle();
+
+    if (!campTenant?.id) return existingContatos;
+
+    const { data: mapas } = await supabase
+      .from("mapas_salvos")
+      .select("nome, cargo, profissao, empresa, experiencias, perfil_json, criado_em")
+      .eq("tenant_id", campTenant.id)
+      .order("criado_em", { ascending: false })
+      .limit(500);
+
+    if (!Array.isArray(mapas) || mapas.length === 0) return existingContatos;
+
+    const knownKeys = new Set(
+      existingContatos.map((c) =>
+        c.email
+          ? c.email.trim().toLowerCase()
+          : `${c.nome} ${c.sobrenome}`.trim().toLowerCase()
+      )
+    );
+
+    const added: CrmContato[] = [];
+    const fallbackTenantId = nativeTable ? "" : await resolveFallbackTenantId();
+
+    for (const m of mapas) {
+      const fullName = String(m.nome || "").trim();
+      if (!fullName) continue;
+      const { nome, sobrenome } = splitFullName(fullName);
+
+      let email = "";
+      let celular = "";
+      let empresa = String(m.empresa || "").trim();
+      const cargo = String(m.cargo || m.profissao || "").trim();
+
+      const exp = String(m.experiencias || "");
+      const emailMatch = exp.match(/E-mail:\s*([^|]+)/i);
+      if (emailMatch) email = emailMatch[1].trim().toLowerCase();
+      const celMatch = exp.match(/Celular:\s*([^|]+)/i);
+      if (celMatch) celular = celMatch[1].trim();
+
+      if (typeof m.perfil_json === "string" && m.perfil_json.startsWith("[")) {
+        try {
+          const pj = JSON.parse(m.perfil_json) as Array<Record<string, unknown>>;
+          for (const item of pj) {
+            if (item.Campo === "Campanha: Email" && !email) {
+              email = String(item.Valor || "").trim().toLowerCase();
+            } else if (item.Campo === "Campanha: Celular" && !celular) {
+              celular = String(item.Valor || "").trim();
+            } else if (item.Campo === "Campanha: EmpresaAtual" && item.Valor) {
+              empresa = String(item.Valor || "").trim();
+            }
+          }
+        } catch {
+          // ignore
+        }
+      }
+
+      if (empresa === "CampanhaDiagnostico") empresa = "";
+
+      const dedupeKey = email || fullName.toLowerCase();
+      if (knownKeys.has(dedupeKey)) continue;
+      knownKeys.add(dedupeKey);
+
+      const newContatoPayload = {
+        nome,
+        sobrenome,
+        email,
+        celular,
+        cargo_funcao: cargo,
+        empresa,
+        origem_contato: "Campanha Descubra",
+        created_at: String(m.criado_em || new Date().toISOString()),
+      };
+
+      if (nativeTable) {
+        const { data: inserted } = await supabase
+          .from("contatos")
+          .insert(newContatoPayload)
+          .select("*")
+          .maybeSingle();
+        if (inserted) {
+          added.push({
+            id: inserted.id,
+            ...newContatoPayload,
+          });
+        }
+      } else {
+        const { data: fbIns } = await supabase
+          .from("cadastros")
+          .insert({
+            tenant_id: fallbackTenantId,
+            nome: FALLBACK_CONTATO_TAG,
+            descricao: JSON.stringify(newContatoPayload),
+          })
+          .select("id")
+          .maybeSingle();
+        if (fbIns?.id) {
+          added.push({
+            id: `fb_${fbIns.id}`,
+            ...newContatoPayload,
+          });
+        }
+      }
+    }
+
+    return [...added, ...existingContatos];
+  } catch {
+    return existingContatos;
+  }
+}
+
+function requireCrmAdmin(req: NextRequest) {
+  const token = req.cookies.get(CRM_SESSION_COOKIE)?.value;
+  const check = verifyCrmToken(token);
+  if (!check.valid || !check.payload?.user) {
+    return null;
+  }
+  return check.payload.user;
+}
+
+export async function GET(req: NextRequest) {
+  const adminUser = requireCrmAdmin(req);
+  if (!adminUser) {
+    return NextResponse.json(
+      { error: "Sessão CRM não autenticada." },
+      { status: 401 }
+    );
+  }
+
+  try {
+    const [contatosRes, oportunidadesRes] = await Promise.all([
+      readContatos(),
+      readOportunidades(),
+    ]);
+
+    const syncedContatos = await syncCampanhaLeadsIntoCrm(
+      contatosRes.items,
+      contatosRes.nativeTable
+    );
+
+    const empresasSet = new Set<string>();
+    for (const c of syncedContatos) {
+      const emp = c.empresa.trim();
+      if (emp && emp.toLowerCase() !== "campanhadiagnostico") {
+        empresasSet.add(emp);
+      }
+    }
+    const empresasCadastradas = Array.from(empresasSet).sort((a, b) =>
+      a.localeCompare(b, "pt-BR")
+    );
+
+    const maxNum = oportunidadesRes.items.reduce(
+      (acc, op) => Math.max(acc, Number(op.numero) || 0),
+      0
+    );
+
+    return NextResponse.json({
+      success: true,
+      nativeTablesReady:
+        contatosRes.nativeTable && oportunidadesRes.nativeTable,
+      contatos: syncedContatos,
+      oportunidades: oportunidadesRes.items,
+      empresasCadastradas,
+      proximoNumeroOportunidade: maxNum + 1,
+    });
+  } catch (err) {
+    return NextResponse.json(
+      {
+        success: false,
+        error:
+          err instanceof Error
+            ? err.message
+            : "Erro ao carregar dados do CRM.",
+      },
+      { status: 500 }
+    );
+  }
+}
+
+export async function POST(req: NextRequest) {
+  const adminUser = requireCrmAdmin(req);
+  if (!adminUser) {
+    return NextResponse.json(
+      { error: "Sessão CRM não autenticada." },
+      { status: 401 }
+    );
+  }
+
+  try {
+    const body = await req.json();
+    const entity = String(body.entity || "contato").toLowerCase();
+    const supabase = getSupabaseAdmin();
+    const nowIso = new Date().toISOString();
+
+    if (entity === "contato") {
+      const id = body.id;
+      const nome = String(body.nome || "").trim();
+      const sobrenome = String(body.sobrenome || "").trim();
+      const email = String(body.email || "").trim().toLowerCase();
+      const celular = String(body.celular || "").trim();
+      const cargo_funcao = String(body.cargo_funcao || "").trim();
+      const empresa = String(body.empresa || "").trim();
+      const origem_contato =
+        String(body.origem_contato || "Cadastro Geral").trim() ||
+        "Cadastro Geral";
+
+      if (!nome) {
+        return NextResponse.json(
+          { success: false, error: "O campo Nome é obrigatório." },
+          { status: 400 }
+        );
+      }
+
+      const payload = {
+        nome,
+        sobrenome,
+        email,
+        celular,
+        cargo_funcao,
+        empresa,
+        origem_contato,
+        updated_at: nowIso,
+      };
+
+      const isFallbackId = String(id || "").startsWith("fb_");
+
+      if (id && !isFallbackId) {
+        const { data, error } = await supabase
+          .from("contatos")
+          .update(payload)
+          .eq("id", id)
+          .select("*")
+          .single();
+
+        if (!error && data) {
+          return NextResponse.json({ success: true, contato: data });
+        }
+        if (error && !isMissingTableError(error)) {
+          return NextResponse.json(
+            { success: false, error: error.message },
+            { status: 400 }
+          );
+        }
+      } else if (!id) {
+        const { data, error } = await supabase
+          .from("contatos")
+          .insert({ ...payload, created_at: nowIso })
+          .select("*")
+          .single();
+
+        if (!error && data) {
+          return NextResponse.json({ success: true, contato: data });
+        }
+        if (error && !isMissingTableError(error)) {
+          return NextResponse.json(
+            { success: false, error: error.message },
+            { status: 400 }
+          );
+        }
+      }
+
+      // Contingência em public.cadastros
+      const fbTenant = await resolveFallbackTenantId();
+      if (isFallbackId) {
+        const rawId = Number(String(id).replace("fb_", ""));
+        const { data: existing } = await supabase
+          .from("cadastros")
+          .select("descricao, created_at")
+          .eq("id", rawId)
+          .maybeSingle();
+        let oldCreated = nowIso;
+        try {
+          oldCreated =
+            JSON.parse(String(existing?.descricao || "{}")).created_at ||
+            existing?.created_at ||
+            nowIso;
+        } catch {
+          // ignore
+        }
+        const descJson = { ...payload, created_at: oldCreated };
+        await supabase
+          .from("cadastros")
+          .update({ descricao: JSON.stringify(descJson) })
+          .eq("id", rawId);
+        return NextResponse.json({
+          success: true,
+          contato: { id, ...descJson },
+        });
+      }
+
+      const descJson = { ...payload, created_at: nowIso };
+      const { data: fbCreated, error: fbErr } = await supabase
+        .from("cadastros")
+        .insert({
+          tenant_id: fbTenant,
+          nome: FALLBACK_CONTATO_TAG,
+          descricao: JSON.stringify(descJson),
+        })
+        .select("id")
+        .single();
+
+      if (fbErr) {
+        return NextResponse.json(
+          { success: false, error: fbErr.message },
+          { status: 400 }
+        );
+      }
+
+      return NextResponse.json({
+        success: true,
+        contato: { id: `fb_${fbCreated.id}`, ...descJson },
+      });
+    }
+
+    if (entity === "oportunidade") {
+      const id = body.id;
+      const empresa = String(body.empresa || "").trim();
+      const nome_oportunidade = String(body.nome_oportunidade || "").trim();
+      const rawStatus = String(body.status_atual || "Nutrição").trim();
+      const status_atual: OportunidadeStatus = STATUS_VALIDOS.includes(
+        rawStatus as OportunidadeStatus
+      )
+        ? (rawStatus as OportunidadeStatus)
+        : "Nutrição";
+
+      const rawFech = String(body.status_fechamento || "Em andamento").trim();
+      const status_fechamento: FechamentoResultado = FECHAMENTO_VALIDOS.includes(
+        rawFech as FechamentoResultado
+      )
+        ? (rawFech as FechamentoResultado)
+        : "Em andamento";
+
+      const valor_consultoria = parseMoney(body.valor_consultoria);
+      const valor_mensal = parseMoney(body.valor_mensal);
+
+      if (!empresa) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: "Selecione uma empresa cadastrada para a oportunidade.",
+          },
+          { status: 400 }
+        );
+      }
+      if (!nome_oportunidade) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: "Informe o nome da oportunidade.",
+          },
+          { status: 400 }
+        );
+      }
+
+      const currentOps = await readOportunidades();
+      const nextNumero =
+        currentOps.items.reduce(
+          (acc, op) => Math.max(acc, Number(op.numero) || 0),
+          0
+        ) + 1;
+
+      const isFallbackId = String(id || "").startsWith("fb_");
+
+      if (id && !isFallbackId && currentOps.nativeTable) {
+        const updatePayload = {
+          empresa,
+          nome_oportunidade,
+          status_atual,
+          status_fechamento,
+          valor_consultoria,
+          valor_mensal,
+          updated_at: nowIso,
+        };
+        const { data, error } = await supabase
+          .from("oportunidades")
+          .update(updatePayload)
+          .eq("id", id)
+          .select("*")
+          .single();
+
+        if (error) {
+          return NextResponse.json(
+            { success: false, error: error.message },
+            { status: 400 }
+          );
+        }
+        return NextResponse.json({ success: true, oportunidade: data });
+      }
+
+      if (!id && currentOps.nativeTable) {
+        const insertPayload = {
+          numero: nextNumero,
+          empresa,
+          nome_oportunidade,
+          status_atual,
+          status_fechamento,
+          valor_consultoria,
+          valor_mensal,
+          created_at: nowIso,
+          updated_at: nowIso,
+        };
+        const { data, error } = await supabase
+          .from("oportunidades")
+          .insert(insertPayload)
+          .select("*")
+          .single();
+
+        if (error) {
+          return NextResponse.json(
+            { success: false, error: error.message },
+            { status: 400 }
+          );
+        }
+        return NextResponse.json({ success: true, oportunidade: data });
+      }
+
+      // Contingência em public.cadastros
+      const fbTenant = await resolveFallbackTenantId();
+      if (isFallbackId) {
+        const rawId = Number(String(id).replace("fb_", ""));
+        const existingOp = currentOps.items.find((o) => String(o.id) === String(id));
+        const descJson = {
+          numero: existingOp?.numero || nextNumero,
+          empresa,
+          nome_oportunidade,
+          status_atual,
+          status_fechamento,
+          valor_consultoria,
+          valor_mensal,
+          created_at: existingOp?.created_at || nowIso,
+          updated_at: nowIso,
+        };
+        await supabase
+          .from("cadastros")
+          .update({ descricao: JSON.stringify(descJson) })
+          .eq("id", rawId);
+        return NextResponse.json({
+          success: true,
+          oportunidade: { id, ...descJson },
+        });
+      }
+
+      const descJson = {
+        numero: nextNumero,
+        empresa,
+        nome_oportunidade,
+        status_atual,
+        status_fechamento,
+        valor_consultoria,
+        valor_mensal,
+        created_at: nowIso,
+        updated_at: nowIso,
+      };
+      const { data: fbCreated, error: fbErr } = await supabase
+        .from("cadastros")
+        .insert({
+          tenant_id: fbTenant,
+          nome: FALLBACK_OPORTUNIDADE_TAG,
+          descricao: JSON.stringify(descJson),
+        })
+        .select("id")
+        .single();
+
+      if (fbErr) {
+        return NextResponse.json(
+          { success: false, error: fbErr.message },
+          { status: 400 }
+        );
+      }
+
+      return NextResponse.json({
+        success: true,
+        oportunidade: { id: `fb_${fbCreated.id}`, ...descJson },
+      });
+    }
+
+    return NextResponse.json(
+      { success: false, error: "Entidade inválida." },
+      { status: 400 }
+    );
+  } catch (err) {
+    return NextResponse.json(
+      {
+        success: false,
+        error: err instanceof Error ? err.message : "Erro ao salvar no CRM.",
+      },
+      { status: 500 }
+    );
+  }
+}
+
+export async function DELETE(req: NextRequest) {
+  const adminUser = requireCrmAdmin(req);
+  if (!adminUser) {
+    return NextResponse.json(
+      { error: "Sessão CRM não autenticada." },
+      { status: 401 }
+    );
+  }
+
+  try {
+    const { searchParams } = new URL(req.url);
+    const entity = String(searchParams.get("entity") || "contato").toLowerCase();
+    const id = String(searchParams.get("id") || "").trim();
+    if (!id) {
+      return NextResponse.json(
+        { success: false, error: "ID obrigatório para exclusão." },
+        { status: 400 }
+      );
+    }
+
+    const supabase = getSupabaseAdmin();
+    if (id.startsWith("fb_")) {
+      const rawId = Number(id.replace("fb_", ""));
+      await supabase.from("cadastros").delete().eq("id", rawId);
+      return NextResponse.json({ success: true });
+    }
+
+    const table = entity === "oportunidade" ? "oportunidades" : "contatos";
+    const { error } = await supabase.from(table).delete().eq("id", id);
+    if (error) {
+      return NextResponse.json(
+        { success: false, error: error.message },
+        { status: 400 }
+      );
+    }
+    return NextResponse.json({ success: true });
+  } catch (err) {
+    return NextResponse.json(
+      {
+        success: false,
+        error: err instanceof Error ? err.message : "Erro ao excluir registro.",
+      },
+      { status: 500 }
+    );
+  }
+}
