@@ -5,6 +5,7 @@ import {
   Briefcase,
   Building2,
   Check,
+  ChevronRight,
   Copy,
   Database,
   DollarSign,
@@ -14,6 +15,10 @@ import {
   Lock,
   LogOut,
   Mail,
+  Megaphone,
+  Menu,
+  PanelLeftClose,
+  PanelLeftOpen,
   Phone,
   Plus,
   RefreshCw,
@@ -37,6 +42,10 @@ import {
   CardTitle,
   CardDescription,
 } from "@/components/ui/card";
+import {
+  CrmEmpresasSection,
+  type CrmEmpresaItem,
+} from "@/components/crm/crm-empresas-section";
 
 interface CrmAdminUser {
   id: string;
@@ -100,7 +109,7 @@ const OPCOES_FECHAMENTO: FechamentoResultado[] = [
   "Perdido",
 ];
 
-const SQL_MIGRATION_SCRIPT = `-- Execute no SQL Editor do Supabase para ativar as tabelas nativas Contatos e Oportunidades:
+const SQL_MIGRATION_SCRIPT = `-- Execute no SQL Editor do Supabase para ativar as tabelas nativas Contatos, Oportunidades e empresas_CRM:
 CREATE TABLE IF NOT EXISTS public.contatos (
   id BIGSERIAL PRIMARY KEY,
   nome TEXT NOT NULL,
@@ -127,8 +136,33 @@ CREATE TABLE IF NOT EXISTS public.oportunidades (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+CREATE TABLE IF NOT EXISTS public."empresas_CRM" (
+  id BIGSERIAL PRIMARY KEY,
+  cnpj TEXT NOT NULL DEFAULT '',
+  razao_social TEXT NOT NULL,
+  nome_fantasia TEXT NOT NULL DEFAULT '',
+  situacao_cadastral TEXT NOT NULL DEFAULT '',
+  porte TEXT NOT NULL DEFAULT '',
+  atividade_principal TEXT NOT NULL DEFAULT '',
+  email TEXT NOT NULL DEFAULT '',
+  telefone TEXT NOT NULL DEFAULT '',
+  logradouro TEXT NOT NULL DEFAULT '',
+  numero TEXT NOT NULL DEFAULT '',
+  complemento TEXT NOT NULL DEFAULT '',
+  bairro TEXT NOT NULL DEFAULT '',
+  municipio TEXT NOT NULL DEFAULT '',
+  uf TEXT NOT NULL DEFAULT '',
+  cep TEXT NOT NULL DEFAULT '',
+  data_abertura TEXT NOT NULL DEFAULT '',
+  capital_social NUMERIC(16, 2) NOT NULL DEFAULT 0,
+  contatos_ids JSONB NOT NULL DEFAULT '[]'::jsonb,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 ALTER TABLE public.contatos ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.oportunidades ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public."empresas_CRM" ENABLE ROW LEVEL SECURITY;
 NOTIFY pgrst, 'reload schema';`;
 
 function formatPhoneBR(val: string): string {
@@ -203,15 +237,18 @@ export default function CrmKantechPage() {
   const [loginLoading, setLoginLoading] = useState(false);
   const [loginError, setLoginError] = useState<string | null>(null);
 
-  // Aba ativa do CRM: Cadastros | Oportunidades
-  const [activeTab, setActiveTab] = useState<"cadastros" | "oportunidades">(
-    "cadastros"
-  );
+  // Sessão ativa do CRM: Contatos | Oportunidades | Empresas | Campanhas
+  const [activeTab, setActiveTab] = useState<
+    "contatos" | "oportunidades" | "empresas" | "campanhas"
+  >("contatos");
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   // Dados do CRM
   const [loadingData, setLoadingData] = useState(false);
   const [contatos, setContatos] = useState<CrmContato[]>([]);
   const [oportunidades, setOportunidades] = useState<CrmOportunidade[]>([]);
+  const [empresasCrm, setEmpresasCrm] = useState<CrmEmpresaItem[]>([]);
   const [empresasCadastradas, setEmpresasCadastradas] = useState<string[]>([]);
   const [proximoNumeroOp, setProximoNumeroOp] = useState<number>(1);
   const [nativeTablesReady, setNativeTablesReady] = useState<boolean>(true);
@@ -334,6 +371,7 @@ export default function CrmKantechPage() {
       setOportunidades(
         Array.isArray(json.oportunidades) ? json.oportunidades : []
       );
+      setEmpresasCrm(Array.isArray(json.empresas) ? json.empresas : []);
       setEmpresasCadastradas(
         Array.isArray(json.empresasCadastradas) ? json.empresasCadastradas : []
       );
@@ -872,34 +910,241 @@ export default function CrmKantechPage() {
     );
   }
 
-  // AMBIENTE AUTENTICADO DO CRM
-  return (
-    <div className="min-h-screen bg-[#f8fafc] dark:bg-[#090d16] text-slate-900 dark:text-slate-100">
-      {/* Topbar CRM */}
-      <header className="sticky top-0 z-30 border-b border-slate-200/80 dark:border-slate-800/80 bg-white/95 dark:bg-[#0d111d]/95 backdrop-blur">
-        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6">
-          <div className="flex items-center gap-3">
-            <img
-              src="/icon-kantech.png"
-              alt="KantechRH"
-              className="h-9 w-9 rounded-xl object-cover shadow-xs"
-            />
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="text-base font-extrabold tracking-tight text-slate-900 dark:text-white">
+  // AMBIENTE AUTENTICADO DO CRM (Estrutura de Menus idêntica ao App Principal)
+  const navItems: {
+    id: "contatos" | "oportunidades" | "empresas" | "campanhas";
+    label: string;
+    icon: React.ReactNode;
+    badge?: string;
+    badgeVariant?: "blue" | "orange" | "emerald";
+  }[] = [
+    {
+      id: "contatos",
+      label: "Contatos",
+      icon: <Users className="h-4 w-4" />,
+      badge: String(contatos.length),
+      badgeVariant: "blue",
+    },
+    {
+      id: "oportunidades",
+      label: "Oportunidades",
+      icon: <Briefcase className="h-4 w-4" />,
+      badge: String(oportunidades.length),
+      badgeVariant: "emerald",
+    },
+    {
+      id: "empresas",
+      label: "Empresas",
+      icon: <Building2 className="h-4 w-4" />,
+      badge: String(empresasCrm.length),
+      badgeVariant: "blue",
+    },
+    {
+      id: "campanhas",
+      label: "Campanhas",
+      icon: <Megaphone className="h-4 w-4" />,
+      badge: "Em breve",
+      badgeVariant: "orange",
+    },
+  ];
+
+  const renderSidebarContent = (isCollapsed: boolean) => (
+    <>
+      {/* Logo CRM */}
+      <div className="flex h-14 items-center justify-between border-b border-slate-200/80 dark:border-slate-800/80 px-3.5">
+        <div className="flex items-center gap-2.5 overflow-hidden">
+          <img
+            src="/icon-kantech.png"
+            alt="CRM KantechRH"
+            className="h-8 w-8 rounded-xl object-cover shadow-xs shrink-0"
+          />
+          {!isCollapsed && (
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5">
+                <span className="font-extrabold text-sm tracking-tight text-slate-900 dark:text-white truncate">
                   CRM Kantech<span className="text-[#ea580c]">RH</span>
                 </span>
-                <Badge className="bg-[#18345B] text-[10px] font-bold uppercase text-white">
-                  Admin
-                </Badge>
               </div>
-              <p className="hidden sm:block text-[11px] text-slate-500 dark:text-slate-400">
-                Gestão de Contatos, Leads de Landing Page e Funil Comercial
-              </p>
+              <div className="text-[10px] font-medium text-slate-400 truncate">
+                Gestão Comercial &amp; Leads
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Grupos de Navegação */}
+      <div className="flex-1 overflow-y-auto px-2.5 py-4 space-y-5">
+        <div>
+          {!isCollapsed && (
+            <div className="px-2.5 pb-1.5 text-[11px] font-medium text-slate-400 dark:text-slate-500">
+              Módulo CRM
+            </div>
+          )}
+          <nav className="space-y-1">
+            {navItems.map((item) => {
+              const active = activeTab === item.id;
+              const badgeCls =
+                item.badgeVariant === "orange"
+                  ? "border-orange-500/30 bg-orange-500/10 text-[#ea580c] dark:text-orange-400"
+                  : item.badgeVariant === "emerald"
+                  ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+                  : "border-[#2563EB]/30 bg-[#2563EB]/10 text-[#18345B] dark:text-[#60A5FA]";
+
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  title={isCollapsed ? item.label : undefined}
+                  onClick={() => {
+                    setActiveTab(item.id);
+                    setMobileMenuOpen(false);
+                  }}
+                  className={`group flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-xs font-medium transition-all ${
+                    active
+                      ? "bg-slate-100/90 dark:bg-slate-800/90 text-[#18345B] dark:text-white font-semibold shadow-2xs"
+                      : "text-slate-600 dark:text-slate-400 hover:bg-slate-100/60 dark:hover:bg-slate-800/50 hover:text-slate-900 dark:hover:text-slate-200"
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5 truncate">
+                    <span
+                      className={
+                        active
+                          ? "text-[#18345B] dark:text-[#60A5FA]"
+                          : "text-slate-500 dark:text-slate-400 group-hover:text-slate-800 dark:group-hover:text-slate-200"
+                      }
+                    >
+                      {item.icon}
+                    </span>
+                    {!isCollapsed && (
+                      <span className="truncate">{item.label}</span>
+                    )}
+                  </div>
+
+                  {!isCollapsed && (
+                    <div className="flex items-center gap-1">
+                      {item.badge && (
+                        <span
+                          className={`rounded-md border px-1.5 py-0.2 text-[10px] font-semibold ${badgeCls}`}
+                        >
+                          {item.badge}
+                        </span>
+                      )}
+                      <ChevronRight className="h-3.5 w-3.5 text-slate-400 opacity-60" />
+                    </div>
+                  )}
+                </button>
+              );
+            })}
+          </nav>
+        </div>
+      </div>
+
+      {/* Rodapé da Sidebar */}
+      <div className="p-3 border-t border-slate-200/80 dark:border-slate-800/80">
+        {!isCollapsed ? (
+          <div className="rounded-xl border border-slate-200/90 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50 p-3 space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold text-slate-800 dark:text-slate-200">
+                Ambiente CRM Admin
+              </span>
+              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                Ativo
+              </span>
+            </div>
+            <a
+              href="/"
+              className="flex h-8 w-full items-center justify-center gap-1.5 rounded-lg bg-[#18345B] hover:bg-[#142C52] text-xs font-semibold text-white transition"
+            >
+              Voltar ao App KAN
+              <ExternalLink className="h-3 w-3" />
+            </a>
+          </div>
+        ) : (
+          <a
+            href="/"
+            title="Voltar ao App KAN"
+            className="flex h-9 w-full items-center justify-center rounded-lg bg-[#18345B] hover:bg-[#142C52] text-white"
+          >
+            <ExternalLink className="h-4 w-4" />
+          </a>
+        )}
+      </div>
+    </>
+  );
+
+  const activeSectionTitle =
+    activeTab === "contatos"
+      ? "Contatos"
+      : activeTab === "oportunidades"
+      ? "Oportunidades"
+      : activeTab === "empresas"
+      ? "Empresas"
+      : "Campanhas";
+
+  return (
+    <div className="flex min-h-screen w-full bg-[#f8fafc] dark:bg-[#090d16] text-slate-900 dark:text-slate-100">
+      {/* Desktop Sidebar (igual ao app principal) */}
+      <aside
+        className={`hidden md:flex shrink-0 flex-col border-r border-slate-200/80 dark:border-slate-800/80 bg-white dark:bg-[#0d111d] transition-all duration-200 ${
+          sidebarCollapsed ? "w-[72px]" : "w-64"
+        }`}
+      >
+        {renderSidebarContent(sidebarCollapsed)}
+      </aside>
+
+      {/* Mobile Drawer Sidebar */}
+      {mobileMenuOpen && (
+        <div className="fixed inset-0 z-50 flex md:hidden">
+          <div
+            className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs"
+            onClick={() => setMobileMenuOpen(false)}
+          />
+          <aside className="relative z-10 flex w-64 max-w-[82vw] flex-col bg-white dark:bg-[#0d111d] shadow-2xl">
+            {renderSidebarContent(false)}
+          </aside>
+        </div>
+      )}
+
+      {/* Área Principal (Topbar + Conteúdo) */}
+      <div className="flex min-w-0 flex-1 flex-col">
+        {/* Topbar CRM */}
+        <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-slate-200/80 dark:border-slate-800/80 bg-white/95 dark:bg-[#0d111d]/95 px-4 sm:px-6 backdrop-blur">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(true)}
+              className="flex md:hidden h-8 w-8 items-center justify-center rounded-lg border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300"
+              aria-label="Abrir menu"
+            >
+              <Menu className="h-4 w-4" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
+              className="hidden md:flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200/80 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors shrink-0"
+              title="Alternar barra lateral"
+            >
+              {sidebarCollapsed ? (
+                <PanelLeftOpen className="h-4 w-4" />
+              ) : (
+                <PanelLeftClose className="h-4 w-4" />
+              )}
+            </button>
+
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="text-sm font-extrabold tracking-tight text-slate-900 dark:text-white truncate">
+                {activeSectionTitle}
+              </span>
+              <Badge className="bg-[#18345B] text-[10px] font-bold uppercase text-white">
+                CRM
+              </Badge>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 sm:gap-3">
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
             {!nativeTablesReady && (
               <Button
                 variant="outline"
@@ -908,7 +1153,7 @@ export default function CrmKantechPage() {
                 className="hidden md:inline-flex h-8 border-amber-500/40 bg-amber-500/10 text-[11px] font-semibold text-amber-700 dark:text-amber-300"
               >
                 <Database className="mr-1.5 h-3.5 w-3.5" />
-                SQL Tabelas Nativas
+                SQL Tabelas Supabase
               </Button>
             )}
 
@@ -925,14 +1170,6 @@ export default function CrmKantechPage() {
               />
               <span className="ml-1.5 hidden sm:inline">Atualizar</span>
             </Button>
-
-            <a
-              href="/"
-              className="inline-flex h-8 items-center gap-1.5 rounded-md border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 px-3 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
-            >
-              App KAN
-              <ExternalLink className="h-3 w-3" />
-            </a>
 
             <div className="hidden lg:flex flex-col items-end border-l border-slate-200 dark:border-slate-800 pl-3">
               <span className="text-xs font-bold leading-tight">
@@ -953,11 +1190,10 @@ export default function CrmKantechPage() {
               Sair
             </Button>
           </div>
-        </div>
-      </header>
+        </header>
 
-      {/* Conteúdo Principal */}
-      <main className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6">
+        {/* Conteúdo Principal */}
+        <main className="mx-auto w-full max-w-7xl flex-1 space-y-6 px-4 py-6 sm:px-6">
         {/* KPIs Executivos */}
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <Card className="border-slate-200/80 dark:border-slate-800">
@@ -970,10 +1206,10 @@ export default function CrmKantechPage() {
                   {kpis.totalContatos}
                 </p>
                 <p className="mt-0.5 text-[11px] text-slate-500">
-                  {kpis.totalEmpresas}{" "}
-                  {kpis.totalEmpresas === 1
-                    ? "empresa cadastrada"
-                    : "empresas cadastradas"}
+                  {empresasCrm.length}{" "}
+                  {empresasCrm.length === 1
+                    ? "empresa no CRM"
+                    : "empresas no CRM"}
                 </p>
               </div>
               <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#18345B]/10 text-[#18345B] dark:bg-blue-500/15 dark:text-blue-400">
@@ -1070,91 +1306,60 @@ export default function CrmKantechPage() {
           </div>
         )}
 
-        {/* Navegação das Subseções: Cadastros | Oportunidades */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-3">
-          <div className="inline-flex rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-1 shadow-2xs">
-            <button
-              type="button"
-              onClick={() => setActiveTab("cadastros")}
-              className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-bold transition-colors ${
-                activeTab === "cadastros"
-                  ? "bg-[#18345B] text-white shadow-xs"
-                  : "text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
-              }`}
-            >
-              <Users className="h-3.5 w-3.5" />
-              Cadastros (Contatos)
-              <span
-                className={`rounded-full px-1.5 py-0.5 text-[10px] ${
-                  activeTab === "cadastros"
-                    ? "bg-white/20 text-white"
-                    : "bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300"
-                }`}
-              >
-                {contatos.length}
-              </span>
-            </button>
+        {/* Ações Rápidas da Sessão Ativa (Contatos / Oportunidades) */}
+        {(activeTab === "contatos" || activeTab === "oportunidades") && (
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h1 className="text-lg font-extrabold text-slate-900 dark:text-white">
+                {activeTab === "contatos"
+                  ? "Base de Contatos"
+                  : "Funil de Oportunidades"}
+              </h1>
+              <p className="text-xs text-slate-500">
+                {activeTab === "contatos"
+                  ? "Gerencie contatos cadastrados e leads capturados pelas campanhas."
+                  : "Acompanhe propostas, negociações e valores mensais / de consultoria."}
+              </p>
+            </div>
 
-            <button
-              type="button"
-              onClick={() => setActiveTab("oportunidades")}
-              className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-bold transition-colors ${
-                activeTab === "oportunidades"
-                  ? "bg-[#18345B] text-white shadow-xs"
-                  : "text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
-              }`}
-            >
-              <Briefcase className="h-3.5 w-3.5" />
-              Oportunidades
-              <span
-                className={`rounded-full px-1.5 py-0.5 text-[10px] ${
-                  activeTab === "oportunidades"
-                    ? "bg-white/20 text-white"
-                    : "bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300"
-                }`}
-              >
-                {oportunidades.length}
-              </span>
-            </button>
-          </div>
-
-          {activeTab === "cadastros" ? (
-            <div className="flex items-center gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={handleExportCsv}
-                disabled={contatosFiltrados.length === 0}
-                className="h-9 text-xs"
-              >
-                <Download className="mr-1.5 h-3.5 w-3.5" />
-                Exportar CSV
-              </Button>
+            {activeTab === "contatos" ? (
+              <div className="flex items-center gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={handleExportCsv}
+                  disabled={contatosFiltrados.length === 0}
+                  className="h-9 text-xs"
+                >
+                  <Download className="mr-1.5 h-3.5 w-3.5" />
+                  Exportar CSV
+                </Button>
+                <Button
+                  size="sm"
+                  onClick={openNovoContato}
+                  className="h-9 bg-[#ea580c] text-xs font-bold text-white hover:bg-[#ea580c]/90"
+                >
+                  <UserPlus className="mr-1.5 h-3.5 w-3.5" />
+                  Novo Contato
+                </Button>
+              </div>
+            ) : (
               <Button
                 size="sm"
-                onClick={openNovoContato}
+                onClick={() => openNovaOportunidade()}
                 className="h-9 bg-[#ea580c] text-xs font-bold text-white hover:bg-[#ea580c]/90"
               >
-                <UserPlus className="mr-1.5 h-3.5 w-3.5" />
-                Novo Cadastro
+                <Plus className="mr-1.5 h-3.5 w-3.5" />
+                Nova Oportunidade ({formatNumeroOp(proximoNumeroOp)})
               </Button>
-            </div>
-          ) : (
-            <Button
-              size="sm"
-              onClick={() => openNovaOportunidade()}
-              className="h-9 bg-[#ea580c] text-xs font-bold text-white hover:bg-[#ea580c]/90"
-            >
-              <Plus className="mr-1.5 h-3.5 w-3.5" />
-              Nova Oportunidade ({formatNumeroOp(proximoNumeroOp)})
-            </Button>
-          )}
-        </div>
+            )}
+          </div>
+        )}
 
         {/* =====================================================================
-            ABA 1: CADASTROS (TABELA CONTATOS)
+            SESSÃO 1: CONTATOS (TABELA CONTATOS)
         ====================================================================== */}
-        {activeTab === "cadastros" && (
+        {activeTab === "contatos" && (
           <Card className="border-slate-200/80 dark:border-slate-800">
             <CardHeader className="pb-3">
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -1377,16 +1582,16 @@ export default function CrmKantechPage() {
             <CardContent>
               {listaEmpresasSelect.length === 0 && (
                 <div className="mb-4 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs text-amber-800 dark:text-amber-200">
-                  Para criar uma oportunidade, cadastre primeiro ao menos um
-                  contato com o campo <strong>Empresa</strong> preenchido na aba{" "}
+                  Para criar uma oportunidade, cadastre primeiro ao menos uma
+                  empresa na sessão{" "}
                   <button
                     type="button"
-                    onClick={() => setActiveTab("cadastros")}
+                    onClick={() => setActiveTab("empresas")}
                     className="font-bold underline"
                   >
-                    Cadastros
-                  </button>
-                  .
+                    Empresas
+                  </button>{" "}
+                  ou um contato com empresa preenchida.
                 </div>
               )}
 
@@ -1522,7 +1727,60 @@ export default function CrmKantechPage() {
             </CardContent>
           </Card>
         )}
+
+        {/* =====================================================================
+            SESSÃO 3: EMPRESAS (TABELA empresas_CRM + CONSULTA CNPJ + ASSOCIAR CONTATOS)
+        ====================================================================== */}
+        {activeTab === "empresas" && (
+          <CrmEmpresasSection
+            empresas={empresasCrm}
+            contatos={contatos}
+            onReload={loadCrmData}
+            onFeedback={(msg) => {
+              setErrorMsg(null);
+              setFeedbackMsg(msg);
+            }}
+            onError={(msg) => {
+              setFeedbackMsg(null);
+              setErrorMsg(msg);
+            }}
+          />
+        )}
+
+        {/* =====================================================================
+            SESSÃO 4: CAMPANHAS (EM BREVE)
+        ====================================================================== */}
+        {activeTab === "campanhas" && (
+          <Card className="p-10 text-center space-y-3 border-dashed">
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#ea580c]/10 text-[#ea580c]">
+              <Megaphone className="h-6 w-6" />
+            </div>
+            <div className="inline-flex items-center gap-1.5 rounded-full border border-[#ea580c]/30 bg-[#ea580c]/10 px-3 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#ea580c]">
+              Próxima Etapa
+            </div>
+            <h2 className="text-lg font-extrabold text-slate-900 dark:text-white">
+              Sessão de Campanhas
+            </h2>
+            <p className="mx-auto max-w-md text-xs text-slate-500 leading-relaxed">
+              Esta área está pronta no menu do CRM para receber a gestão de campanhas de captação, nutrição e métricas de conversão na próxima etapa. Atualmente,{" "}
+              <strong>{kpis.totalCampanha} lead(s)</strong> da{" "}
+              <em>Campanha Descubra</em> já estão sincronizados na sessão{" "}
+              <strong>Contatos</strong>.
+            </p>
+            <div className="pt-2">
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => setActiveTab("contatos")}
+                className="text-xs font-semibold"
+              >
+                Ver Leads em Contatos
+              </Button>
+            </div>
+          </Card>
+        )}
       </main>
+      </div>
 
       {/* =====================================================================
           MODAL: NOVO / EDITAR CONTATO (ABA CADASTROS)
