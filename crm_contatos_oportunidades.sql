@@ -62,6 +62,8 @@ CREATE TABLE IF NOT EXISTS public."empresas_CRM" (
     situacao_cadastral TEXT NOT NULL DEFAULT '',
     porte TEXT NOT NULL DEFAULT '',
     atividade_principal TEXT NOT NULL DEFAULT '',
+    cnae TEXT NOT NULL DEFAULT '',
+    site TEXT NOT NULL DEFAULT '',
     email TEXT NOT NULL DEFAULT '',
     telefone TEXT NOT NULL DEFAULT '',
     logradouro TEXT NOT NULL DEFAULT '',
@@ -73,10 +75,19 @@ CREATE TABLE IF NOT EXISTS public."empresas_CRM" (
     cep TEXT NOT NULL DEFAULT '',
     data_abertura TEXT NOT NULL DEFAULT '',
     capital_social NUMERIC(16, 2) NOT NULL DEFAULT 0,
+    num_colaboradores INTEGER,
+    faixa_colaboradores TEXT NOT NULL DEFAULT '',
+    faturamento_anual NUMERIC(16, 2) NOT NULL DEFAULT 0,
     contatos_ids JSONB NOT NULL DEFAULT '[]'::jsonb,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+ALTER TABLE public."empresas_CRM" ADD COLUMN IF NOT EXISTS cnae TEXT NOT NULL DEFAULT '';
+ALTER TABLE public."empresas_CRM" ADD COLUMN IF NOT EXISTS site TEXT NOT NULL DEFAULT '';
+ALTER TABLE public."empresas_CRM" ADD COLUMN IF NOT EXISTS num_colaboradores INTEGER;
+ALTER TABLE public."empresas_CRM" ADD COLUMN IF NOT EXISTS faixa_colaboradores TEXT NOT NULL DEFAULT '';
+ALTER TABLE public."empresas_CRM" ADD COLUMN IF NOT EXISTS faturamento_anual NUMERIC(16, 2) NOT NULL DEFAULT 0;
 
 CREATE INDEX IF NOT EXISTS idx_empresas_crm_cnpj ON public."empresas_CRM" (cnpj);
 CREATE INDEX IF NOT EXISTS idx_empresas_crm_razao ON public."empresas_CRM" (razao_social);

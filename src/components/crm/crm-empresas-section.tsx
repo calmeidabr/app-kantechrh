@@ -50,6 +50,8 @@ export interface CrmEmpresaItem {
   situacao_cadastral: string;
   porte: string;
   atividade_principal: string;
+  cnae?: string;
+  site?: string;
   email: string;
   telefone: string;
   logradouro: string;
@@ -61,6 +63,9 @@ export interface CrmEmpresaItem {
   cep: string;
   data_abertura: string;
   capital_social: number;
+  num_colaboradores?: number | null;
+  faixa_colaboradores?: string;
+  faturamento_anual?: number;
   contatos_ids: string[];
   created_at: string;
   updated_at?: string;
@@ -98,6 +103,7 @@ export function CrmEmpresasSection({
   onError: (msg: string) => void;
 }) {
   const [search, setSearch] = useState("");
+  const [visibleCount, setVisibleCount] = useState(20);
 
   // Modal Adicionar / Editar Empresa
   const [showModal, setShowModal] = useState(false);
@@ -113,6 +119,8 @@ export function CrmEmpresasSection({
   const [situacao, setSituacao] = useState("");
   const [porte, setPorte] = useState("");
   const [atividade, setAtividade] = useState("");
+  const [cnae, setCnae] = useState("");
+  const [site, setSite] = useState("");
   const [email, setEmail] = useState("");
   const [telefone, setTelefone] = useState("");
   const [logradouro, setLogradouro] = useState("");
@@ -124,6 +132,9 @@ export function CrmEmpresasSection({
   const [cep, setCep] = useState("");
   const [dataAbertura, setDataAbertura] = useState("");
   const [capitalSocial, setCapitalSocial] = useState("");
+  const [numColaboradores, setNumColaboradores] = useState("");
+  const [faixaColaboradores, setFaixaColaboradores] = useState("");
+  const [faturamentoAnual, setFaturamentoAnual] = useState("");
   const [contatosIdsEdit, setContatosIdsEdit] = useState<string[]>([]);
 
   // Modal Associar Contatos
@@ -139,7 +150,7 @@ export function CrmEmpresasSection({
     const q = search.trim().toLowerCase();
     if (!q) return empresas;
     return empresas.filter((e) =>
-      `${e.razao_social} ${e.nome_fantasia} ${e.cnpj} ${e.municipio} ${e.uf} ${e.atividade_principal}`
+      `${e.razao_social} ${e.nome_fantasia} ${e.cnpj} ${e.municipio} ${e.uf} ${e.atividade_principal} ${e.cnae || ""} ${e.faixa_colaboradores || ""}`
         .toLowerCase()
         .includes(q)
     );
@@ -171,6 +182,8 @@ export function CrmEmpresasSection({
     setSituacao("");
     setPorte("");
     setAtividade("");
+    setCnae("");
+    setSite("");
     setEmail("");
     setTelefone("");
     setLogradouro("");
@@ -182,6 +195,9 @@ export function CrmEmpresasSection({
     setCep("");
     setDataAbertura("");
     setCapitalSocial("");
+    setNumColaboradores("");
+    setFaixaColaboradores("");
+    setFaturamentoAnual("");
     setContatosIdsEdit([]);
     setCnpjFonte(null);
     setCnpjError(null);
@@ -200,6 +216,8 @@ export function CrmEmpresasSection({
     setSituacao(emp.situacao_cadastral || "");
     setPorte(emp.porte || "");
     setAtividade(emp.atividade_principal || "");
+    setCnae(emp.cnae || "");
+    setSite(emp.site || "");
     setEmail(emp.email || "");
     setTelefone(emp.telefone || "");
     setLogradouro(emp.logradouro || "");
@@ -211,6 +229,15 @@ export function CrmEmpresasSection({
     setCep(emp.cep || "");
     setDataAbertura(emp.data_abertura || "");
     setCapitalSocial(emp.capital_social ? String(emp.capital_social) : "");
+    setNumColaboradores(
+      emp.num_colaboradores !== null && emp.num_colaboradores !== undefined
+        ? String(emp.num_colaboradores)
+        : ""
+    );
+    setFaixaColaboradores(emp.faixa_colaboradores || "");
+    setFaturamentoAnual(
+      emp.faturamento_anual ? String(emp.faturamento_anual) : ""
+    );
     setContatosIdsEdit(emp.contatos_ids || []);
     setCnpjFonte(null);
     setCnpjError(null);
@@ -286,6 +313,8 @@ export function CrmEmpresasSection({
           situacao_cadastral: situacao.trim(),
           porte: porte.trim(),
           atividade_principal: atividade.trim(),
+          cnae: cnae.trim(),
+          site: site.trim(),
           email: email.trim(),
           telefone: telefone.trim(),
           logradouro: logradouro.trim(),
@@ -297,6 +326,9 @@ export function CrmEmpresasSection({
           cep: cep.trim(),
           data_abertura: dataAbertura.trim(),
           capital_social: capitalSocial,
+          num_colaboradores: numColaboradores.trim() || null,
+          faixa_colaboradores: faixaColaboradores.trim(),
+          faturamento_anual: faturamentoAnual,
           contatos_ids: contatosIdsEdit,
         }),
       });
@@ -493,16 +525,23 @@ export function CrmEmpresasSection({
             </div>
           </div>
 
-          <div className="pt-2">
-            <div className="relative max-w-md">
+          <div className="pt-2 flex flex-wrap items-center justify-between gap-2">
+            <div className="relative w-full max-w-md">
               <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
               <Input
                 value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Buscar por Razão Social, Nome Fantasia, CNPJ ou cidade..."
+                onChange={(e) => {
+                  setSearch(e.target.value);
+                  setVisibleCount(20);
+                }}
+                placeholder="Buscar por Razão Social, Nome Fantasia, CNPJ, CNAE ou cidade..."
                 className="pl-9 h-9 text-xs"
               />
             </div>
+            <span className="text-xs text-slate-500">
+              Exibindo <strong>{Math.min(visibleCount, empresasFiltradas.length)}</strong> de{" "}
+              <strong>{empresasFiltradas.length}</strong> empresa(s)
+            </span>
           </div>
         </CardHeader>
 
@@ -526,8 +565,9 @@ export function CrmEmpresasSection({
               </Button>
             </div>
           ) : (
-            <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-2">
-              {empresasFiltradas.map((emp) => {
+            <div className="space-y-4">
+              <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-2">
+                {empresasFiltradas.slice(0, visibleCount).map((emp) => {
                 const associados = (emp.contatos_ids || [])
                   .map((cid) => contatosById.get(String(cid)))
                   .filter(Boolean) as CrmContatoRef[];
@@ -609,10 +649,33 @@ export function CrmEmpresasSection({
                         </div>
                       </div>
 
-                      {emp.atividade_principal && (
+                      {(emp.atividade_principal || emp.cnae) && (
                         <p className="text-[11px] text-slate-600 dark:text-slate-400 line-clamp-2">
-                          <strong>Atividade:</strong> {emp.atividade_principal}
+                          {emp.cnae && (
+                            <span className="font-mono font-semibold text-[#18345B] dark:text-blue-300 mr-1.5">
+                              CNAE {emp.cnae}
+                            </span>
+                          )}
+                          {emp.atividade_principal}
                         </p>
+                      )}
+
+                      {(emp.num_colaboradores || emp.faixa_colaboradores || (emp.faturamento_anual && emp.faturamento_anual > 0)) && (
+                        <div className="flex flex-wrap gap-1.5 text-[10px]">
+                          {(emp.num_colaboradores || emp.faixa_colaboradores) && (
+                            <span className="rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2 py-0.5 font-semibold text-slate-700 dark:text-slate-300">
+                              Colab.:{" "}
+                              {emp.num_colaboradores ? emp.num_colaboradores : ""}
+                              {emp.num_colaboradores && emp.faixa_colaboradores ? " • " : ""}
+                              {emp.faixa_colaboradores || ""}
+                            </span>
+                          )}
+                          {emp.faturamento_anual && emp.faturamento_anual > 0 ? (
+                            <span className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 font-bold text-emerald-700 dark:text-emerald-300">
+                              Fat. Anual: {formatBRL(emp.faturamento_anual)}
+                            </span>
+                          ) : null}
+                        </div>
                       )}
 
                       <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-slate-500">
@@ -688,6 +751,20 @@ export function CrmEmpresasSection({
                   </div>
                 );
               })}
+              </div>
+
+              {empresasFiltradas.length > visibleCount && (
+                <div className="flex items-center justify-center gap-2 pt-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setVisibleCount((c) => c + 40)}
+                  >
+                    Carregar mais 40 empresas ({empresasFiltradas.length - visibleCount} restantes)
+                  </Button>
+                </div>
+              )}
             </div>
           )}
         </CardContent>
@@ -808,12 +885,65 @@ export function CrmEmpresasSection({
                 </div>
                 <div className="space-y-1 sm:col-span-2">
                   <label className="text-xs font-semibold">
-                    Atividade Principal (CNAE)
+                    Atividade Principal
                   </label>
                   <Input
                     value={atividade}
                     onChange={(e) => setAtividade(e.target.value)}
                     placeholder="Descrição da atividade econômica principal"
+                    className="h-9 text-xs"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-xs font-semibold">CNAE</label>
+                  <Input
+                    value={cnae}
+                    onChange={(e) => setCnae(e.target.value)}
+                    placeholder="Ex: 6201501"
+                    className="h-9 text-xs font-mono"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-xs font-semibold">Site</label>
+                  <Input
+                    value={site}
+                    onChange={(e) => setSite(e.target.value)}
+                    placeholder="https://www.empresa.com.br"
+                    className="h-9 text-xs"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-xs font-semibold">
+                    Num. Colaboradores
+                  </label>
+                  <Input
+                    type="number"
+                    min={0}
+                    value={numColaboradores}
+                    onChange={(e) => setNumColaboradores(e.target.value)}
+                    placeholder="Ex: 150"
+                    className="h-9 text-xs"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-xs font-semibold">
+                    Faixa de Colaboradores
+                  </label>
+                  <Input
+                    value={faixaColaboradores}
+                    onChange={(e) => setFaixaColaboradores(e.target.value)}
+                    placeholder="Ex: 100 a 249"
+                    className="h-9 text-xs"
+                  />
+                </div>
+                <div className="space-y-1 sm:col-span-2">
+                  <label className="text-xs font-semibold">
+                    Faturamento Anual (R$)
+                  </label>
+                  <Input
+                    value={faturamentoAnual}
+                    onChange={(e) => setFaturamentoAnual(e.target.value)}
+                    placeholder="Ex: 30000000"
                     className="h-9 text-xs"
                   />
                 </div>

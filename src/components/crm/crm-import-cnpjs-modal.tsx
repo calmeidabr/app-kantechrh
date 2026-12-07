@@ -22,6 +22,34 @@ interface CnpjBatchItem {
   mensagem?: string;
 }
 
+interface FullEmpresaRow {
+  cnpj: string;
+  razao_social: string;
+  nome_fantasia: string;
+  site: string;
+  telefone: string;
+  email: string;
+  cep: string;
+  logradouro: string;
+  numero: string;
+  municipio: string;
+  bairro: string;
+  uf: string;
+  data_abertura: string;
+  num_colaboradores: string;
+  faixa_colaboradores: string;
+  faturamento_anual: string;
+  cnae: string;
+}
+
+function normH(s: string): string {
+  return String(s || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, "");
+}
+
 function formatCnpj(d: string): string {
   if (d.length !== 14) return d;
   return `${d.slice(0, 2)}.${d.slice(2, 5)}.${d.slice(5, 8)}/${d.slice(8, 12)}-${d.slice(12, 14)}`;
@@ -53,7 +81,9 @@ export function CrmImportCnpjsModal({
   onClose: () => void;
   onCompleted: (msg: string) => Promise<void>;
 }) {
+  const [mode, setMode] = useState<"cnpj_only" | "full_sheet">("cnpj_only");
   const [items, setItems] = useState<CnpjBatchItem[]>([]);
+  const [fullRows, setFullRows] = useState<FullEmpresaRow[]>([]);
   const [fileName, setFileName] = useState("");
   const [parseError, setParseError] = useState<string | null>(null);
   const [running, setRunning] = useState(false);
@@ -66,18 +96,54 @@ export function CrmImportCnpjsModal({
 
   const handleDownloadModelo = () => {
     const ws = XLSX.utils.aoa_to_sheet([
-      ["CNPJ"],
-      ["00.000.000/0001-91"],
-      ["33.000.167/0001-01"],
+      [
+        "Documento (CNPJ/CPF)",
+        "Nome",
+        "Razão Social",
+        "Site",
+        "Telefone",
+        "Email",
+        "CEP",
+        "Rua/Logradouro",
+        "Número",
+        "Cidade",
+        "Bairro",
+        "Estado",
+        "Data de abertura",
+        "Num. Colaboradores",
+        "Faixa de Colaboradores",
+        "Faturamento Anual",
+        "CNAE",
+      ],
+      [
+        "00.000.000/0001-91",
+        "Empresa Exemplo",
+        "EMPRESA EXEMPLO LTDA",
+        "https://exemplo.com.br",
+        "(27) 3333-0000",
+        "contato@exemplo.com.br",
+        "29.050-400",
+        "Rua Manoel Feu Subtil",
+        "60",
+        "Vitória",
+        "Enseada do Suá",
+        "ES",
+        "2010-05-01",
+        "120",
+        "100 a 249",
+        "30000000",
+        "6201501",
+      ],
     ]);
     const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, "CNPJs");
-    XLSX.writeFile(wb, "modelo-cnpjs-empresas-crm.xlsx");
+    XLSX.utils.book_append_sheet(wb, ws, "Empresas");
+    XLSX.writeFile(wb, "modelo-empresas-crm.xlsx");
   };
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     setParseError(null);
     setItems([]);
+    setFullRows([]);
     setFinished(false);
     const file = e.target.files?.[0];
     if (!file) return;
@@ -102,16 +168,77 @@ export function CrmImportCnpjsModal({
         return;
       }
 
-      // Detectar coluna CNPJ no cabeçalho (ou usar coluna 0)
-      const firstRow = (matrix[0] || []).map((c) =>
-        String(c || "")
-          .toLowerCase()
-          .replace(/[^a-z0-9]/g, "")
-      );
-      let cnpjColIdx = firstRow.findIndex((h) => h.includes("cnpj"));
+      const headers = (matrix[0] || []).map((c) => normH(String(c || "")));
+      const findCol = (aliases: string[]) =>
+        headers.findIndex((h) => aliases.some((a) => h === a || h.includes(a)));
+
+      const idxRazao = findCol(["razaosocial", "razao"]);
+      const idxNome = findCol(["nomefantasia", "nome"]);
+      const idxCnpj = findCol(["documentocnpjcpf", "cnpj", "documento"]);
+
+      // Se a planilha já traz Razão Social ou Nome + outras colunas -> importação direta instantânea!
+      if ((idxRazao >= 0 || idxNome >= 0) && matrix.length >= 2) {
+        setMode("full_sheet");
+        const idxSite = findCol(["site", "website", "url"]);
+        const idxTel = findCol(["telefone", "celular", "fone"]);
+        const idxEmail = findCol(["email", "mail"]);
+        const idxCep = findCol(["cep"]);
+        const idxLogr = findCol(["rualogradouro", "logradouro", "endereco", "rua"]);
+        const idxNum = findCol(["numero", "num"]);
+        const idxCidade = findCol(["cidade", "municipio"]);
+        const idxBairro = findCol(["bairro"]);
+        const idxUf = findCol(["estado", "uf"]);
+        const idxAbertura = findCol(["datadeabertura", "abertura"]);
+        const idxNumColab = findCol(["numcolaboradores", "numerocolaboradores", "colaboradores"]);
+        const idxFaixa = findCol(["faixadecolaboradores", "faixacolaboradores"]);
+        const idxFat = findCol(["faturamentoanual", "faturamento"]);
+        const idxCnae = findCol(["cnae"]);
+
+        const parsed: FullEmpresaRow[] = [];
+        for (let i = 1; i < matrix.length; i++) {
+          const line = matrix[i] || [];
+          const g = (idx: number) =>
+            idx >= 0 && idx < line.length ? String(line[idx] ?? "").trim() : "";
+
+          const razao = g(idxRazao);
+          const nome = g(idxNome);
+          if (!razao && !nome) continue;
+
+          parsed.push({
+            cnpj: g(idxCnpj),
+            razao_social: razao && razao !== "#ERROR!" ? razao : nome,
+            nome_fantasia: nome || razao,
+            site: g(idxSite),
+            telefone: g(idxTel),
+            email: g(idxEmail),
+            cep: g(idxCep),
+            logradouro: g(idxLogr),
+            numero: g(idxNum),
+            municipio: g(idxCidade),
+            bairro: g(idxBairro),
+            uf: g(idxUf),
+            data_abertura: g(idxAbertura),
+            num_colaboradores: g(idxNumColab),
+            faixa_colaboradores: g(idxFaixa),
+            faturamento_anual: g(idxFat),
+            cnae: g(idxCnae),
+          });
+        }
+
+        if (parsed.length === 0) {
+          setParseError("Nenhuma empresa válida encontrada na planilha.");
+          return;
+        }
+        setFullRows(parsed);
+        return;
+      }
+
+      // Caso contrário: planilha apenas de CNPJs (consulta automática na Receita Federal)
+      setMode("cnpj_only");
+      let cnpjColIdx = idxCnpj;
       const hasHeader =
         cnpjColIdx >= 0 ||
-        (firstRow[0] && !/^\d{11,14}$/.test(firstRow[0]));
+        (headers[0] && !/^\d{11,14}$/.test(headers[0]));
       if (cnpjColIdx < 0) cnpjColIdx = 0;
 
       const startRow = hasHeader ? 1 : 0;
@@ -122,7 +249,6 @@ export function CrmImportCnpjsModal({
         const raw = String((matrix[i] || [])[cnpjColIdx] ?? "").trim();
         if (!raw) continue;
         let digits = raw.replace(/\D/g, "");
-        // Caso o Excel tenha removido zeros à esquerda de um CNPJ numérico
         if (digits.length > 0 && digits.length < 14 && digits.length >= 11) {
           digits = digits.padStart(14, "0");
         }
@@ -155,7 +281,56 @@ export function CrmImportCnpjsModal({
     }
   };
 
-  const handleProcessarLote = async () => {
+  const handleImportarPlanilhaCompleta = async () => {
+    if (fullRows.length === 0) return;
+    setRunning(true);
+    setParseError(null);
+    setProgress({ current: 0, total: fullRows.length });
+
+    let totalImportadas = 0;
+    let totalDuplicadas = 0;
+    const chunkSize = 250;
+
+    try {
+      for (let i = 0; i < fullRows.length; i += chunkSize) {
+        const chunk = fullRows.slice(i, i + chunkSize);
+        const res = await fetch("/api/crm", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "include",
+          body: JSON.stringify({
+            entity: "empresas_lote",
+            empresas: chunk,
+          }),
+        });
+        const json = await res.json();
+        if (!res.ok || !json?.success) {
+          throw new Error(json?.error || "Erro ao importar lote de empresas.");
+        }
+        totalImportadas += Number(json.importadas) || 0;
+        totalDuplicadas += Number(json.ignoradasDuplicadas) || 0;
+        setProgress({
+          current: Math.min(fullRows.length, i + chunk.length),
+          total: fullRows.length,
+        });
+      }
+      setFinished(true);
+      await onCompleted(
+        `Carga concluída: ${totalImportadas} empresa(s) adicionada(s) em empresas_CRM${
+          totalDuplicadas > 0 ? ` (${totalDuplicadas} já existente(s) ignorada(s))` : ""
+        }.`
+      );
+      onClose();
+    } catch (err) {
+      setParseError(
+        err instanceof Error ? err.message : "Erro de conexão durante a carga."
+      );
+    } finally {
+      setRunning(false);
+    }
+  };
+
+  const handleProcessarCnpjs = async () => {
     const pendentes = items.filter((it) => it.status === "pendente");
     if (pendentes.length === 0) return;
 
@@ -228,7 +403,6 @@ export function CrmImportCnpjsModal({
 
       setProgress((p) => ({ ...p, current: p.current + 1 }));
       setItems([...nextList]);
-      // Pequeno intervalo para respeitar rate-limit das APIs gratuitas de CNPJ
       await sleep(350);
     }
 
@@ -250,10 +424,10 @@ export function CrmImportCnpjsModal({
           <div>
             <h2 className="text-base font-extrabold flex items-center gap-2">
               <FileSpreadsheet className="h-4 w-4 text-[#ea580c]" />
-              Importar Lista de CNPJs (.xls / .xlsx)
+              Importar Empresas / CNPJs (.xls / .xlsx)
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Todos os CNPJs válidos serão consultados automaticamente e adicionados em <strong>empresas_CRM</strong>.
+              Aceita planilha completa (Razão Social, CNPJ, Colaboradores, Faturamento, CNAE) ou lista apenas de CNPJs.
             </p>
           </div>
           <button
@@ -268,7 +442,7 @@ export function CrmImportCnpjsModal({
 
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#18345B]/20 bg-[#18345B]/5 dark:bg-blue-950/20 px-3.5 py-2.5 text-xs">
           <span>
-            <strong>Layout:</strong> 1 coluna chamada <code>CNPJ</code> (com ou sem máscara).
+            <strong>Detecção automática:</strong> planilha completa importa em segundos; só CNPJ consulta a Receita.
           </span>
           <Button
             type="button"
@@ -286,7 +460,7 @@ export function CrmImportCnpjsModal({
           <label className="flex flex-col items-center justify-center rounded-xl border-2 border-dashed border-slate-300 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-950/40 p-5 cursor-pointer hover:border-[#ea580c]/60 transition">
             <Upload className="h-6 w-6 text-[#ea580c] mb-1.5" />
             <span className="text-xs font-bold text-slate-700 dark:text-slate-200">
-              {fileName || "Clique para selecionar planilha .xls, .xlsx ou .csv com CNPJs"}
+              {fileName || "Clique para selecionar planilha .xls, .xlsx ou .csv"}
             </span>
             <input
               type="file"
@@ -307,7 +481,7 @@ export function CrmImportCnpjsModal({
           <div className="rounded-xl border border-[#ea580c]/30 bg-[#ea580c]/10 px-3.5 py-2.5 text-xs font-bold text-[#ea580c] flex items-center justify-between">
             <span className="flex items-center gap-2">
               <Loader2 className="h-4 w-4 animate-spin" />
-              Validando e importando CNPJs ({progress.current}/{progress.total})...
+              Importando empresas ({progress.current}/{progress.total})...
             </span>
             <span>
               {progress.total > 0
@@ -317,7 +491,48 @@ export function CrmImportCnpjsModal({
           </div>
         )}
 
-        {items.length > 0 && (
+        {/* Prévia: Modo Planilha Completa */}
+        {mode === "full_sheet" && fullRows.length > 0 && (
+          <div className="space-y-2">
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
+                <CheckCircle2 className="h-4 w-4" />
+                Planilha completa detectada: {fullRows.length} empresa(s) pronta(s) para carga direta
+              </span>
+            </div>
+            <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800 max-h-56">
+              <table className="w-full text-left text-[11px]">
+                <thead className="sticky top-0 bg-slate-50 dark:bg-slate-900 text-slate-500 border-b border-slate-200 dark:border-slate-800">
+                  <tr>
+                    <th className="px-2.5 py-1.5">CNPJ</th>
+                    <th className="px-2.5 py-1.5">Empresa</th>
+                    <th className="px-2.5 py-1.5">Colab. / Faixa</th>
+                    <th className="px-2.5 py-1.5">CNAE</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                  {fullRows.slice(0, 8).map((r, i) => (
+                    <tr key={i}>
+                      <td className="px-2.5 py-1.5 font-mono">{r.cnpj || "—"}</td>
+                      <td className="px-2.5 py-1.5 font-semibold truncate max-w-[200px]">
+                        {r.nome_fantasia || r.razao_social}
+                      </td>
+                      <td className="px-2.5 py-1.5">
+                        {[r.num_colaboradores, r.faixa_colaboradores]
+                          .filter(Boolean)
+                          .join(" • ") || "—"}
+                      </td>
+                      <td className="px-2.5 py-1.5 font-mono">{r.cnae || "—"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {/* Prévia: Modo Apenas CNPJs */}
+        {mode === "cnpj_only" && items.length > 0 && (
           <div className="flex-1 overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-800 max-h-64">
             <table className="w-full text-left text-[11px]">
               <thead className="sticky top-0 bg-slate-50 dark:bg-slate-900 text-slate-500 border-b border-slate-200 dark:border-slate-800">
@@ -365,8 +580,10 @@ export function CrmImportCnpjsModal({
 
         <div className="flex items-center justify-between gap-2 border-t border-slate-200 dark:border-slate-800 pt-3">
           <span className="text-xs text-slate-500">
-            {items.length > 0
-              ? `${items.length} linha(s) • ${pendentesCount} válido(s) novo(s)`
+            {mode === "full_sheet" && fullRows.length > 0
+              ? `${fullRows.length} empresa(s) pronta(s) para carga`
+              : items.length > 0
+              ? `${items.length} linha(s) • ${pendentesCount} CNPJ(s) novo(s)`
               : "Aguardando arquivo"}
           </span>
           <div className="flex items-center gap-2">
@@ -379,12 +596,23 @@ export function CrmImportCnpjsModal({
             >
               {finished ? "Fechar" : "Cancelar"}
             </Button>
-            {!finished && (
+            {!finished && mode === "full_sheet" && fullRows.length > 0 && (
+              <Button
+                type="button"
+                size="sm"
+                disabled={running}
+                onClick={handleImportarPlanilhaCompleta}
+                className="bg-[#18345B] hover:bg-[#142C52] text-white font-bold"
+              >
+                {running ? "Importando..." : `Importar ${fullRows.length} Empresas`}
+              </Button>
+            )}
+            {!finished && mode === "cnpj_only" && (
               <Button
                 type="button"
                 size="sm"
                 disabled={pendentesCount === 0 || running}
-                onClick={handleProcessarLote}
+                onClick={handleProcessarCnpjs}
                 className="bg-[#18345B] hover:bg-[#142C52] text-white font-bold"
               >
                 {running

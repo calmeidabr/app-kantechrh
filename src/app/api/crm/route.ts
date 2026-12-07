@@ -50,6 +50,8 @@ export interface CrmEmpresa {
   situacao_cadastral: string;
   porte: string;
   atividade_principal: string;
+  cnae: string;
+  site: string;
   email: string;
   telefone: string;
   logradouro: string;
@@ -61,6 +63,9 @@ export interface CrmEmpresa {
   cep: string;
   data_abertura: string;
   capital_social: number;
+  num_colaboradores: number | null;
+  faixa_colaboradores: string;
+  faturamento_anual: number;
   contatos_ids: string[];
   created_at: string;
   updated_at?: string;
@@ -403,6 +408,12 @@ function normalizeContatosIds(raw: unknown): string[] {
   return [];
 }
 
+function parseOptionalInt(val: unknown): number | null {
+  if (val === null || val === undefined || String(val).trim() === "") return null;
+  const n = parseInt(String(val).replace(/[^\d-]/g, ""), 10);
+  return Number.isFinite(n) && n >= 0 ? n : null;
+}
+
 function mapEmpresaRow(r: Record<string, unknown>, idOverride?: string): CrmEmpresa {
   return {
     id: idOverride ?? (r.id as number | string),
@@ -412,6 +423,8 @@ function mapEmpresaRow(r: Record<string, unknown>, idOverride?: string): CrmEmpr
     situacao_cadastral: String(r.situacao_cadastral || ""),
     porte: String(r.porte || ""),
     atividade_principal: String(r.atividade_principal || ""),
+    cnae: String(r.cnae || ""),
+    site: String(r.site || ""),
     email: String(r.email || ""),
     telefone: String(r.telefone || ""),
     logradouro: String(r.logradouro || ""),
@@ -423,6 +436,9 @@ function mapEmpresaRow(r: Record<string, unknown>, idOverride?: string): CrmEmpr
     cep: String(r.cep || ""),
     data_abertura: String(r.data_abertura || ""),
     capital_social: parseMoney(r.capital_social),
+    num_colaboradores: parseOptionalInt(r.num_colaboradores),
+    faixa_colaboradores: String(r.faixa_colaboradores || ""),
+    faturamento_anual: parseMoney(r.faturamento_anual),
     contatos_ids: normalizeContatosIds(r.contatos_ids),
     created_at: String(r.created_at || new Date().toISOString()),
     updated_at: r.updated_at ? String(r.updated_at) : undefined,
@@ -448,10 +464,31 @@ async function readEmpresasCrm(): Promise<{
   const tableName = await resolveEmpresasCrmTableName();
 
   if (tableName) {
-    const { data, error } = await supabase
-      .from(tableName)
-      .select("*")
-      .order("created_at", { ascending: false });
+    // Leitura paginada em blocos de 1.000 linhas para suportar >1.000 empresas sem corte do Supabase
+    const allRows: Record<string, unknown>[] = [];
+    const pageSize = 1000;
+    let from = 0;
+    let readError: { code?: string; message?: string } | null = null;
+
+    while (true) {
+      const { data: pageData, error: pageErr } = await supabase
+        .from(tableName)
+        .select("*")
+        .order("created_at", { ascending: false })
+        .range(from, from + pageSize - 1);
+
+      if (pageErr) {
+        readError = pageErr;
+        break;
+      }
+      if (!Array.isArray(pageData) || pageData.length === 0) break;
+      allRows.push(...(pageData as Record<string, unknown>[]));
+      if (pageData.length < pageSize) break;
+      from += pageSize;
+    }
+
+    const data = allRows;
+    const error = readError;
 
     if (!error) {
       // Migrar automaticamente empresas da contingência caso existam
@@ -474,6 +511,8 @@ async function readEmpresasCrm(): Promise<{
                   situacao_cadastral: String(p.situacao_cadastral || ""),
                   porte: String(p.porte || ""),
                   atividade_principal: String(p.atividade_principal || ""),
+                  cnae: String(p.cnae || ""),
+                  site: String(p.site || ""),
                   email: String(p.email || ""),
                   telefone: String(p.telefone || ""),
                   logradouro: String(p.logradouro || ""),
@@ -485,6 +524,9 @@ async function readEmpresasCrm(): Promise<{
                   cep: String(p.cep || ""),
                   data_abertura: String(p.data_abertura || ""),
                   capital_social: parseMoney(p.capital_social),
+                  num_colaboradores: parseOptionalInt(p.num_colaboradores),
+                  faixa_colaboradores: String(p.faixa_colaboradores || ""),
+                  faturamento_anual: parseMoney(p.faturamento_anual),
                   contatos_ids: normalizeContatosIds(p.contatos_ids),
                   created_at: p.created_at || fb.created_at,
                 })
@@ -510,15 +552,26 @@ async function readEmpresasCrm(): Promise<{
     }
   }
 
-  // Fallback transparente em public.cadastros enquanto a migration SQL não for executada
-  const { data: fbData } = await supabase
-    .from("cadastros")
-    .select("id, descricao, created_at")
-    .eq("nome", FALLBACK_EMPRESA_TAG)
-    .order("created_at", { ascending: false });
+  // Fallback transparente em public.cadastros com paginação (>1.000 linhas) enquanto a migration SQL não for executada
+  const fbRowsAll: { id: number; descricao: string; created_at: string }[] = [];
+  let fbFrom = 0;
+  while (true) {
+    const { data: fbPage, error: fbErr } = await supabase
+      .from("cadastros")
+      .select("id, descricao, created_at")
+      .eq("nome", FALLBACK_EMPRESA_TAG)
+      .order("created_at", { ascending: false })
+      .range(fbFrom, fbFrom + 999);
+    if (fbErr || !Array.isArray(fbPage) || fbPage.length === 0) break;
+    fbRowsAll.push(
+      ...(fbPage as { id: number; descricao: string; created_at: string }[])
+    );
+    if (fbPage.length < 1000) break;
+    fbFrom += 1000;
+  }
 
   const items: CrmEmpresa[] = [];
-  for (const row of fbData || []) {
+  for (const row of fbRowsAll) {
     try {
       const p = JSON.parse(String(row.descricao || "{}"));
       items.push(
@@ -1152,6 +1205,8 @@ export async function POST(req: NextRequest) {
       const situacao_cadastral = String(body.situacao_cadastral || "").trim();
       const porte = String(body.porte || "").trim();
       const atividade_principal = String(body.atividade_principal || "").trim();
+      const cnae = String(body.cnae || "").trim();
+      const site = String(body.site || "").trim();
       const email = String(body.email || "").trim().toLowerCase();
       const telefone = String(body.telefone || "").trim();
       const logradouro = String(body.logradouro || "").trim();
@@ -1163,6 +1218,9 @@ export async function POST(req: NextRequest) {
       const cep = String(body.cep || "").trim();
       const data_abertura = String(body.data_abertura || "").trim();
       const capital_social = parseMoney(body.capital_social);
+      const num_colaboradores = parseOptionalInt(body.num_colaboradores);
+      const faixa_colaboradores = String(body.faixa_colaboradores || "").trim();
+      const faturamento_anual = parseMoney(body.faturamento_anual);
       const contatos_ids = normalizeContatosIds(body.contatos_ids);
 
       if (!razao_social && !nome_fantasia) {
@@ -1182,6 +1240,8 @@ export async function POST(req: NextRequest) {
         situacao_cadastral,
         porte,
         atividade_principal,
+        cnae,
+        site,
         email,
         telefone,
         logradouro,
@@ -1193,6 +1253,9 @@ export async function POST(req: NextRequest) {
         cep,
         data_abertura,
         capital_social,
+        num_colaboradores,
+        faixa_colaboradores,
+        faturamento_anual,
         contatos_ids,
         updated_at: nowIso,
       };
@@ -1201,12 +1264,30 @@ export async function POST(req: NextRequest) {
       const isFallbackId = String(id || "").startsWith("fb_");
 
       if (tableName && id && !isFallbackId) {
-        const { data, error } = await supabase
+        let { data, error } = await supabase
           .from(tableName)
           .update(payload)
           .eq("id", id)
           .select("*")
           .single();
+        if (error && String(error.message || "").toLowerCase().includes("column")) {
+          const {
+            cnae: _c,
+            site: _s,
+            num_colaboradores: _nc,
+            faixa_colaboradores: _fc,
+            faturamento_anual: _fa,
+            ...legacyPayload
+          } = payload;
+          const retry = await supabase
+            .from(tableName)
+            .update(legacyPayload)
+            .eq("id", id)
+            .select("*")
+            .single();
+          data = retry.data;
+          error = retry.error;
+        }
         if (error) {
           return NextResponse.json(
             { success: false, error: error.message },
@@ -1220,11 +1301,28 @@ export async function POST(req: NextRequest) {
       }
 
       if (tableName && !id) {
-        const { data, error } = await supabase
+        let { data, error } = await supabase
           .from(tableName)
           .insert({ ...payload, created_at: nowIso })
           .select("*")
           .single();
+        if (error && String(error.message || "").toLowerCase().includes("column")) {
+          const {
+            cnae: _c,
+            site: _s,
+            num_colaboradores: _nc,
+            faixa_colaboradores: _fc,
+            faturamento_anual: _fa,
+            ...legacyPayload
+          } = payload;
+          const retry = await supabase
+            .from(tableName)
+            .insert({ ...legacyPayload, created_at: nowIso })
+            .select("*")
+            .single();
+          data = retry.data;
+          error = retry.error;
+        }
         if (error) {
           return NextResponse.json(
             { success: false, error: error.message },
@@ -1287,6 +1385,133 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({
         success: true,
         empresa: mapEmpresaRow(descJson, `fb_${fbCreated.id}`),
+      });
+    }
+
+    if (entity === "empresas_lote") {
+      const lista = Array.isArray(body.empresas) ? body.empresas : [];
+      if (lista.length === 0) {
+        return NextResponse.json(
+          { success: false, error: "Nenhuma empresa encontrada para importação." },
+          { status: 400 }
+        );
+      }
+
+      const existingRes = await readEmpresasCrm();
+      const existingCnpjs = new Set(
+        existingRes.items
+          .map((e) => e.cnpj.replace(/\D/g, ""))
+          .filter(Boolean)
+      );
+      const existingNames = new Set(
+        existingRes.items
+          .map((e) => (e.razao_social || e.nome_fantasia).trim().toLowerCase())
+          .filter(Boolean)
+      );
+
+      const toInsert: Record<string, unknown>[] = [];
+      let ignoradasDuplicadas = 0;
+      let invalidas = 0;
+
+      for (const raw of lista) {
+        const razao_social = String(raw?.razao_social || raw?.nome_fantasia || "").trim();
+        const nome_fantasia = String(raw?.nome_fantasia || "").trim();
+        if (!razao_social || razao_social === "#ERROR!") {
+          if (!nome_fantasia) {
+            invalidas++;
+            continue;
+          }
+        }
+        const finalRazao =
+          razao_social && razao_social !== "#ERROR!" ? razao_social : nome_fantasia;
+        const cnpj = String(raw?.cnpj || "").trim();
+        const cnpjDigits = cnpj.replace(/\D/g, "");
+        const nameKey = finalRazao.toLowerCase();
+
+        if (cnpjDigits && existingCnpjs.has(cnpjDigits)) {
+          ignoradasDuplicadas++;
+          continue;
+        }
+        if (!cnpjDigits && existingNames.has(nameKey)) {
+          ignoradasDuplicadas++;
+          continue;
+        }
+        if (cnpjDigits) existingCnpjs.add(cnpjDigits);
+        existingNames.add(nameKey);
+
+        toInsert.push({
+          cnpj,
+          razao_social: finalRazao,
+          nome_fantasia: nome_fantasia || finalRazao,
+          situacao_cadastral: String(raw?.situacao_cadastral || "").trim(),
+          porte: String(raw?.porte || "").trim(),
+          atividade_principal: String(raw?.atividade_principal || "").trim(),
+          cnae: String(raw?.cnae || "").trim(),
+          site: String(raw?.site || "").trim(),
+          email: String(raw?.email || "").trim().toLowerCase(),
+          telefone: String(raw?.telefone || "").trim(),
+          logradouro: String(raw?.logradouro || "").trim(),
+          numero: String(raw?.numero || "").trim(),
+          complemento: String(raw?.complemento || "").trim(),
+          bairro: String(raw?.bairro || "").trim(),
+          municipio: String(raw?.municipio || "").trim(),
+          uf: String(raw?.uf || "").trim().toUpperCase(),
+          cep: String(raw?.cep || "").trim(),
+          data_abertura: String(raw?.data_abertura || "").trim(),
+          capital_social: parseMoney(raw?.capital_social),
+          num_colaboradores: parseOptionalInt(raw?.num_colaboradores),
+          faixa_colaboradores: String(raw?.faixa_colaboradores || "").trim(),
+          faturamento_anual: parseMoney(raw?.faturamento_anual),
+          contatos_ids: [],
+          created_at: nowIso,
+          updated_at: nowIso,
+        });
+      }
+
+      let importadas = 0;
+      const chunkSize = 200;
+
+      if (existingRes.tableName) {
+        for (let i = 0; i < toInsert.length; i += chunkSize) {
+          const chunk = toInsert.slice(i, i + chunkSize);
+          let { error } = await supabase.from(existingRes.tableName).insert(chunk);
+          if (error && String(error.message || "").toLowerCase().includes("column")) {
+            const legacyChunk = chunk.map((r) => {
+              const {
+                cnae: _c,
+                site: _s,
+                num_colaboradores: _nc,
+                faixa_colaboradores: _fc,
+                faturamento_anual: _fa,
+                ...rest
+              } = r;
+              return rest;
+            });
+            const retry = await supabase
+              .from(existingRes.tableName)
+              .insert(legacyChunk);
+            error = retry.error;
+          }
+          if (!error) importadas += chunk.length;
+        }
+      } else {
+        const fbTenant = await resolveFallbackTenantId();
+        for (let i = 0; i < toInsert.length; i += chunkSize) {
+          const chunk = toInsert.slice(i, i + chunkSize).map((r) => ({
+            tenant_id: fbTenant,
+            nome: FALLBACK_EMPRESA_TAG,
+            descricao: JSON.stringify(r),
+          }));
+          const { error } = await supabase.from("cadastros").insert(chunk);
+          if (!error) importadas += chunk.length;
+        }
+      }
+
+      return NextResponse.json({
+        success: true,
+        importadas,
+        ignoradasDuplicadas,
+        invalidas,
       });
     }
 
