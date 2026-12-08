@@ -1,6 +1,12 @@
 "use client";
 
-import React, { useState, useEffect, useMemo, useCallback } from "react";
+import React, {
+  useState,
+  useEffect,
+  useMemo,
+  useCallback,
+  useDeferredValue,
+} from "react";
 import {
   Activity,
   Briefcase,
@@ -52,6 +58,11 @@ import {
   type CrmEmpresaItem,
 } from "@/components/crm/crm-empresas-section";
 import { CrmImportContatosModal } from "@/components/crm/crm-import-contatos-modal";
+import {
+  CrmSessionSearchBar,
+  CrmGlobalSearchModal,
+} from "@/components/crm/crm-smart-search";
+import { buildSearchIndex, runSmartSearch } from "@/lib/crm-search";
 
 interface CrmAdminUser {
   id: string;
@@ -308,6 +319,31 @@ export default function CrmKantechPage() {
   const [searchOportunidades, setSearchOportunidades] = useState("");
   const [filterStatusOp, setFilterStatusOp] = useState<string>("Todos");
 
+  // Busca Inteligente - Demais Sessões & Busca Global (Ctrl+K)
+  const [searchEmpresas, setSearchEmpresas] = useState("");
+  const [searchCampanhas, setSearchCampanhas] = useState("");
+  const [searchMovimentos, setSearchMovimentos] = useState("");
+  const [globalSearchOpen, setGlobalSearchOpen] = useState(false);
+  const [globalSearchQuery, setGlobalSearchQuery] = useState("");
+
+  const deferredSearchContatos = useDeferredValue(searchContatos);
+  const deferredSearchOportunidades = useDeferredValue(searchOportunidades);
+  const deferredSearchCampanhas = useDeferredValue(searchCampanhas);
+  const deferredGlobalQuery = useDeferredValue(globalSearchQuery);
+
+  // Atalho Ctrl+K / Cmd+K para abrir a busca global em qualquer sessão do CRM
+  useEffect(() => {
+    if (!crmUser) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setGlobalSearchOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [crmUser]);
+
   // Modal / Form - Oportunidade
   const [showOpModal, setShowOpModal] = useState(false);
   const [savingOp, setSavingOp] = useState(false);
@@ -482,51 +518,188 @@ export default function CrmKantechPage() {
     return Array.from(set);
   }, [contatos]);
 
-  // Filtragem de Contatos
-  const contatosFiltrados = useMemo(() => {
-    const q = searchContatos.trim().toLowerCase();
-    return contatos.filter((c) => {
-      if (filterOrigem !== "Todas" && c.origem_contato !== filterOrigem) {
-        return false;
-      }
-      if (!q) return true;
-      const hay = [
-        c.nome,
-        c.sobrenome,
-        `${c.nome} ${c.sobrenome}`,
-        c.email,
-        c.celular,
-        c.cargo_funcao,
-        c.empresa,
-        c.origem_contato,
-      ]
-        .join(" ")
-        .toLowerCase();
-      return hay.includes(q);
-    });
-  }, [contatos, searchContatos, filterOrigem]);
+  // Índices pré-computados para busca inteligente em qualquer trecho de qualquer campo
+  const contatosSearchIndex = useMemo(
+    () =>
+      buildSearchIndex(contatos, (c) => ({
+        primary: `${c.nome || ""} ${c.sobrenome || ""}`.trim(),
+        fields: [
+          { label: "ID", value: c.id },
+          { label: "Nome", value: `${c.nome || ""} ${c.sobrenome || ""}`.trim() },
+          { label: "E-mail", value: c.email },
+          { label: "Celular", value: c.celular },
+          { label: "Cargo/Função", value: c.cargo_funcao },
+          { label: "Empresa", value: c.empresa },
+          { label: "LinkedIn", value: c.linkedin },
+          { label: "Origem", value: c.origem_contato },
+          { label: "Data", value: `${formatDateBR(c.created_at)} ${c.created_at || ""}` },
+        ],
+      })),
+    [contatos]
+  );
 
-  // Filtragem de Oportunidades
+  const oportunidadesSearchIndex = useMemo(
+    () =>
+      buildSearchIndex(oportunidades, (op) => ({
+        primary: `${formatNumeroOp(op.numero)} ${op.nome_oportunidade || ""} ${op.empresa || ""}`.trim(),
+        fields: [
+          { label: "Número", value: `${formatNumeroOp(op.numero)} ${op.numero}` },
+          { label: "Empresa", value: op.empresa },
+          { label: "Oportunidade", value: op.nome_oportunidade },
+          { label: "Status", value: op.status_atual },
+          { label: "Fechamento", value: op.status_fechamento },
+          {
+            label: "Consultoria",
+            value: op.valor_consultoria
+              ? `${op.valor_consultoria} ${formatBRL(op.valor_consultoria)}`
+              : "",
+          },
+          {
+            label: "Valor Mensal",
+            value: op.valor_mensal
+              ? `${op.valor_mensal} ${formatBRL(op.valor_mensal)}`
+              : "",
+          },
+          { label: "Data", value: `${formatDateBR(op.created_at)} ${op.created_at || ""}` },
+        ],
+      })),
+    [oportunidades]
+  );
+
+  const empresasGlobalSearchIndex = useMemo(
+    () =>
+      buildSearchIndex(empresasCrm, (e) => ({
+        primary: `${e.nome_fantasia || ""} ${e.razao_social || ""}`.trim(),
+        fields: [
+          { label: "CNPJ", value: e.cnpj },
+          { label: "Razão Social", value: e.razao_social },
+          { label: "Nome Fantasia", value: e.nome_fantasia },
+          { label: "CNAE", value: e.cnae },
+          { label: "Atividade", value: e.atividade_principal },
+          { label: "Município", value: e.municipio },
+          { label: "UF", value: e.uf },
+          { label: "Bairro", value: e.bairro },
+          { label: "Logradouro", value: e.logradouro },
+          { label: "CEP", value: e.cep },
+          { label: "E-mail", value: e.email },
+          { label: "Telefone", value: e.telefone },
+          { label: "Site", value: e.site },
+          { label: "Situação", value: e.situacao_cadastral },
+          { label: "Porte", value: e.porte },
+          { label: "Colaboradores", value: e.num_colaboradores },
+          { label: "Faixa", value: e.faixa_colaboradores },
+          {
+            label: "Faturamento",
+            value: e.faturamento_anual
+              ? `${e.faturamento_anual} ${formatBRL(e.faturamento_anual)}`
+              : "",
+          },
+          { label: "Abertura", value: e.data_abertura },
+        ],
+      })),
+    [empresasCrm]
+  );
+
+  // Filtragem Inteligente de Contatos
+  const contatosFiltrados = useMemo(() => {
+    const base = deferredSearchContatos.trim()
+      ? runSmartSearch(contatosSearchIndex, deferredSearchContatos).map(
+          (m) => m.item
+        )
+      : contatos;
+    if (filterOrigem === "Todas") return base;
+    return base.filter((c) => c.origem_contato === filterOrigem);
+  }, [contatos, contatosSearchIndex, deferredSearchContatos, filterOrigem]);
+
+  // Filtragem Inteligente de Oportunidades
   const oportunidadesFiltradas = useMemo(() => {
-    const q = searchOportunidades.trim().toLowerCase();
-    return oportunidades.filter((op) => {
-      if (filterStatusOp !== "Todos" && op.status_atual !== filterStatusOp) {
-        return false;
-      }
-      if (!q) return true;
-      const hay = [
-        formatNumeroOp(op.numero),
-        String(op.numero),
-        op.empresa,
-        op.nome_oportunidade,
-        op.status_atual,
-        op.status_fechamento,
-      ]
-        .join(" ")
-        .toLowerCase();
-      return hay.includes(q);
-    });
-  }, [oportunidades, searchOportunidades, filterStatusOp]);
+    const base = deferredSearchOportunidades.trim()
+      ? runSmartSearch(oportunidadesSearchIndex, deferredSearchOportunidades).map(
+          (m) => m.item
+        )
+      : oportunidades;
+    if (filterStatusOp === "Todos") return base;
+    return base.filter((op) => op.status_atual === filterStatusOp);
+  }, [
+    oportunidades,
+    oportunidadesSearchIndex,
+    deferredSearchOportunidades,
+    filterStatusOp,
+  ]);
+
+  // Leads de Campanha filtrados para a sessão Campanhas
+  const leadsCampanha = useMemo(
+    () => contatos.filter((c) => c.origem_contato === "Campanha Descubra"),
+    [contatos]
+  );
+
+  const leadsCampanhaIndex = useMemo(
+    () =>
+      buildSearchIndex(leadsCampanha, (c) => ({
+        primary: `${c.nome || ""} ${c.sobrenome || ""}`.trim(),
+        fields: [
+          { label: "Nome", value: `${c.nome || ""} ${c.sobrenome || ""}`.trim() },
+          { label: "E-mail", value: c.email },
+          { label: "Celular", value: c.celular },
+          { label: "Cargo", value: c.cargo_funcao },
+          { label: "Empresa", value: c.empresa },
+          { label: "LinkedIn", value: c.linkedin },
+          { label: "Origem", value: c.origem_contato },
+          { label: "Data", value: formatDateBR(c.created_at) },
+        ],
+      })),
+    [leadsCampanha]
+  );
+
+  const leadsCampanhaFiltrados = useMemo(() => {
+    if (!deferredSearchCampanhas.trim()) return leadsCampanha;
+    return runSmartSearch(leadsCampanhaIndex, deferredSearchCampanhas).map(
+      (m) => m.item
+    );
+  }, [leadsCampanha, leadsCampanhaIndex, deferredSearchCampanhas]);
+
+  // Resultados da Busca Global Inteligente (todas as sessões simultaneamente)
+  const globalSearchResults = useMemo(() => {
+    if (!globalSearchOpen || !deferredGlobalQuery.trim()) {
+      return {
+        contatos: [],
+        oportunidades: [],
+        empresas: [],
+        totalContatos: 0,
+        totalOportunidades: 0,
+        totalEmpresas: 0,
+      };
+    }
+    const allContatos = runSmartSearch(
+      contatosSearchIndex,
+      deferredGlobalQuery,
+      { includeMatchedFields: true }
+    );
+    const allOps = runSmartSearch(
+      oportunidadesSearchIndex,
+      deferredGlobalQuery,
+      { includeMatchedFields: true }
+    );
+    const allEmps = runSmartSearch(
+      empresasGlobalSearchIndex,
+      deferredGlobalQuery,
+      { includeMatchedFields: true }
+    );
+    return {
+      contatos: allContatos.slice(0, 8),
+      oportunidades: allOps.slice(0, 8),
+      empresas: allEmps.slice(0, 10),
+      totalContatos: allContatos.length,
+      totalOportunidades: allOps.length,
+      totalEmpresas: allEmps.length,
+    };
+  }, [
+    globalSearchOpen,
+    deferredGlobalQuery,
+    contatosSearchIndex,
+    oportunidadesSearchIndex,
+    empresasGlobalSearchIndex,
+  ]);
 
   // KPIs do CRM
   const kpis = useMemo(() => {
@@ -1215,6 +1388,21 @@ export default function CrmKantechPage() {
           </div>
 
           <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setGlobalSearchOpen(true)}
+              className="h-8 border-[#18345B]/30 bg-[#18345B]/5 hover:bg-[#18345B] hover:text-white text-[#18345B] dark:border-blue-400/30 dark:bg-blue-500/10 dark:text-blue-200 dark:hover:bg-blue-500/20 text-xs font-semibold gap-2 transition-colors"
+              title="Busca inteligente em todo o CRM (Ctrl+K)"
+            >
+              <Search className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Buscar no CRM</span>
+              <kbd className="hidden md:inline-flex items-center rounded border border-current/25 bg-current/5 px-1.5 py-0.2 text-[10px] font-mono">
+                Ctrl+K
+              </kbd>
+            </Button>
+
             {!nativeTablesReady && (
               <Button
                 variant="outline"
@@ -1453,20 +1641,19 @@ export default function CrmKantechPage() {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
-                  <div className="relative w-full sm:w-64">
-                    <Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-slate-400" />
-                    <Input
-                      value={searchContatos}
-                      onChange={(e) => setSearchContatos(e.target.value)}
-                      placeholder="Buscar nome, e-mail, empresa..."
-                      className="h-8 pl-8 text-xs"
-                    />
-                  </div>
+                  <CrmSessionSearchBar
+                    value={searchContatos}
+                    onChange={setSearchContatos}
+                    placeholder="Buscar qualquer trecho: nome, e-mail, celular, cargo, empresa, LinkedIn..."
+                    totalCount={contatos.length}
+                    filteredCount={contatosFiltrados.length}
+                    className="w-full sm:w-auto"
+                  />
 
                   <select
                     value={filterOrigem}
                     onChange={(e) => setFilterOrigem(e.target.value)}
-                    className="h-8 rounded-md border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-2.5 text-xs font-medium"
+                    className="h-9 rounded-md border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-2.5 text-xs font-medium"
                   >
                     <option value="Todas">Todas as Origens</option>
                     {origensDisponiveis.map((orig) => (
@@ -1663,20 +1850,19 @@ export default function CrmKantechPage() {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
-                  <div className="relative w-full sm:w-64">
-                    <Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-slate-400" />
-                    <Input
-                      value={searchOportunidades}
-                      onChange={(e) => setSearchOportunidades(e.target.value)}
-                      placeholder="Buscar nº, empresa, oportunidade..."
-                      className="h-8 pl-8 text-xs"
-                    />
-                  </div>
+                  <CrmSessionSearchBar
+                    value={searchOportunidades}
+                    onChange={setSearchOportunidades}
+                    placeholder="Buscar qualquer trecho: nº, empresa, oportunidade, status, valor..."
+                    totalCount={oportunidades.length}
+                    filteredCount={oportunidadesFiltradas.length}
+                    className="w-full sm:w-auto"
+                  />
 
                   <select
                     value={filterStatusOp}
                     onChange={(e) => setFilterStatusOp(e.target.value)}
-                    className="h-8 rounded-md border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-2.5 text-xs font-medium"
+                    className="h-9 rounded-md border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-2.5 text-xs font-medium"
                   >
                     <option value="Todos">Todos os Status</option>
                     {STATUS_OPORTUNIDADE.map((st) => (
@@ -1845,6 +2031,8 @@ export default function CrmKantechPage() {
           <CrmEmpresasSection
             empresas={empresasCrm}
             contatos={contatos}
+            initialSearch={searchEmpresas}
+            onSearchChange={setSearchEmpresas}
             onReload={loadCrmData}
             onFeedback={(msg) => {
               setErrorMsg(null);
@@ -1858,59 +2046,241 @@ export default function CrmKantechPage() {
         )}
 
         {/* =====================================================================
-            SESSÃO 4: CAMPANHAS (EM BREVE)
+            SESSÃO 4: CAMPANHAS
         ====================================================================== */}
         {activeTab === "campanhas" && (
-          <Card className="p-10 text-center space-y-3 border-dashed">
-            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#ea580c]/10 text-[#ea580c]">
-              <Megaphone className="h-6 w-6" />
-            </div>
-            <div className="inline-flex items-center gap-1.5 rounded-full border border-[#ea580c]/30 bg-[#ea580c]/10 px-3 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#ea580c]">
-              Próxima Etapa
-            </div>
-            <h2 className="text-lg font-extrabold text-slate-900 dark:text-white">
-              Sessão de Campanhas
-            </h2>
-            <p className="mx-auto max-w-md text-xs text-slate-500 leading-relaxed">
-              Esta área está pronta no menu do CRM para receber a gestão de campanhas de captação, nutrição e métricas de conversão na próxima etapa. Atualmente,{" "}
-              <strong>{kpis.totalCampanha} lead(s)</strong> da{" "}
-              <em>Campanha Descubra</em> já estão sincronizados na sessão{" "}
-              <strong>Contatos</strong>.
-            </p>
-            <div className="pt-2">
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => setActiveTab("contatos")}
-                className="text-xs font-semibold"
-              >
-                Ver Leads em Contatos
-              </Button>
-            </div>
+          <Card className="border-slate-200/80 dark:border-slate-800">
+            <CardHeader className="pb-3">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <CardTitle className="text-base font-bold flex items-center gap-2">
+                    <Megaphone className="h-4 w-4 text-[#ea580c]" />
+                    Sessão de Campanhas
+                  </CardTitle>
+                  <CardDescription className="text-xs">
+                    Leads sincronizados da <em>Campanha Descubra</em> ({leadsCampanha.length}) — busque por qualquer trecho de qualquer campo.
+                  </CardDescription>
+                </div>
+                <CrmSessionSearchBar
+                  value={searchCampanhas}
+                  onChange={setSearchCampanhas}
+                  placeholder="Buscar leads de campanhas por nome, e-mail, empresa, cargo..."
+                  totalCount={leadsCampanha.length}
+                  filteredCount={leadsCampanhaFiltrados.length}
+                  className="w-full sm:w-auto sm:min-w-[360px]"
+                />
+              </div>
+            </CardHeader>
+
+            <CardContent className="space-y-4">
+              {leadsCampanhaFiltrados.length > 0 ? (
+                <div className="overflow-x-auto rounded-xl border border-slate-200/80 dark:border-slate-800">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-slate-50 dark:bg-slate-900/80 text-[11px] font-semibold uppercase text-slate-500">
+                      <tr>
+                        <th className="px-3.5 py-2.5">Lead</th>
+                        <th className="px-3 py-2.5">E-mail / Celular</th>
+                        <th className="px-3 py-2.5">Cargo / Empresa</th>
+                        <th className="px-3 py-2.5">Data</th>
+                        <th className="px-3.5 py-2.5 text-right">Ação</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-200/70 dark:divide-slate-800">
+                      {leadsCampanhaFiltrados.slice(0, 50).map((lead) => (
+                        <tr
+                          key={`camp-${lead.id}`}
+                          className="hover:bg-slate-50/80 dark:hover:bg-slate-900/40"
+                        >
+                          <td className="px-3.5 py-2.5 font-bold text-slate-900 dark:text-white">
+                            {lead.nome} {lead.sobrenome}
+                          </td>
+                          <td className="px-3 py-2.5 text-slate-600 dark:text-slate-300">
+                            <div>{lead.email || "—"}</div>
+                            {lead.celular && (
+                              <div className="text-[11px] text-slate-500">
+                                {lead.celular}
+                              </div>
+                            )}
+                          </td>
+                          <td className="px-3 py-2.5 text-slate-600 dark:text-slate-300">
+                            <div>{lead.empresa || "—"}</div>
+                            {lead.cargo_funcao && (
+                              <div className="text-[11px] text-slate-500">
+                                {lead.cargo_funcao}
+                              </div>
+                            )}
+                          </td>
+                          <td className="px-3 py-2.5 text-[11px] text-slate-500">
+                            {formatDateBR(lead.created_at)}
+                          </td>
+                          <td className="px-3.5 py-2.5 text-right">
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              onClick={() => openEditarContato(lead)}
+                              className="h-7 text-[11px] text-[#18345B] dark:text-blue-400"
+                            >
+                              Abrir
+                            </Button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <div className="rounded-xl border border-dashed border-slate-200 dark:border-slate-800 p-8 text-center space-y-2.5">
+                  <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-2xl bg-[#ea580c]/10 text-[#ea580c]">
+                    <Megaphone className="h-5 w-5" />
+                  </div>
+                  <div className="text-sm font-bold text-slate-800 dark:text-slate-200">
+                    {searchCampanhas.trim()
+                      ? `Nenhum lead encontrado para "${searchCampanhas}"`
+                      : "Automação de Campanhas em construção"}
+                  </div>
+                  <p className="mx-auto max-w-md text-xs text-slate-500 leading-relaxed">
+                    {searchCampanhas.trim()
+                      ? "Tente outro trecho ou use a Busca Global para pesquisar em Contatos, Empresas e Oportunidades."
+                      : "Esta área está pronta no menu do CRM para receber a gestão de campanhas de captação, nutrição e métricas de conversão na próxima etapa."}
+                  </p>
+                  <div className="pt-1 flex justify-center gap-2">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => setActiveTab("contatos")}
+                      className="text-xs font-semibold"
+                    >
+                      Ver Todos os Contatos
+                    </Button>
+                    {searchCampanhas.trim() && (
+                      <Button
+                        size="sm"
+                        onClick={() => {
+                          setGlobalSearchQuery(searchCampanhas);
+                          setGlobalSearchOpen(true);
+                        }}
+                        className="bg-[#18345B] hover:bg-[#142C52] text-white text-xs font-bold"
+                      >
+                        <Search className="mr-1.5 h-3.5 w-3.5" />
+                        Buscar em todo o CRM
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              )}
+            </CardContent>
           </Card>
         )}
 
         {/* =====================================================================
-            SESSÃO 5: MOVIMENTOS (EM BREVE)
+            SESSÃO 5: MOVIMENTOS
         ====================================================================== */}
         {activeTab === "movimentos" && (
-          <Card className="p-10 text-center space-y-3 border-dashed">
-            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#18345B]/10 text-[#18345B] dark:bg-blue-500/15 dark:text-blue-300">
-              <Activity className="h-6 w-6" />
-            </div>
-            <div className="inline-flex items-center gap-1.5 rounded-full border border-[#ea580c]/30 bg-[#ea580c]/10 px-3 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#ea580c]">
-              Próxima Etapa
-            </div>
-            <h2 className="text-lg font-extrabold text-slate-900 dark:text-white">
-              Sessão de Movimentos
-            </h2>
-            <p className="mx-auto max-w-md text-xs text-slate-500 leading-relaxed">
-              Esta área já está estruturada no menu do CRM para acompanharmos todas as movimentações, interações, follow-ups e histórico comercial na próxima etapa.
-            </p>
+          <Card className="border-slate-200/80 dark:border-slate-800">
+            <CardHeader className="pb-3">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <CardTitle className="text-base font-bold flex items-center gap-2">
+                    <Activity className="h-4 w-4 text-[#18345B] dark:text-blue-400" />
+                    Sessão de Movimentos
+                  </CardTitle>
+                  <CardDescription className="text-xs">
+                    Acompanhamento de movimentações, interações, follow-ups e histórico comercial.
+                  </CardDescription>
+                </div>
+                <CrmSessionSearchBar
+                  value={searchMovimentos}
+                  onChange={setSearchMovimentos}
+                  placeholder="Buscar movimentações, interações, follow-ups ou qualquer trecho..."
+                  totalCount={0}
+                  filteredCount={0}
+                  className="w-full sm:w-auto sm:min-w-[360px]"
+                />
+              </div>
+            </CardHeader>
+
+            <CardContent>
+              <div className="rounded-xl border border-dashed border-slate-200 dark:border-slate-800 p-8 text-center space-y-3">
+                <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#18345B]/10 text-[#18345B] dark:bg-blue-500/15 dark:text-blue-300">
+                  <Activity className="h-6 w-6" />
+                </div>
+                <div className="inline-flex items-center gap-1.5 rounded-full border border-[#ea580c]/30 bg-[#ea580c]/10 px-3 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#ea580c]">
+                  Próxima Etapa
+                </div>
+                <h2 className="text-base font-extrabold text-slate-900 dark:text-white">
+                  {searchMovimentos.trim()
+                    ? `Nenhum movimento encontrado para "${searchMovimentos}"`
+                    : "Histórico de Movimentos pronto para ativação"}
+                </h2>
+                <p className="mx-auto max-w-md text-xs text-slate-500 leading-relaxed">
+                  {searchMovimentos.trim()
+                    ? "Ainda não há movimentações registradas. Você pode pesquisar este mesmo termo em todas as outras sessões do CRM clicando abaixo."
+                    : "Esta área já está estruturada no menu do CRM com busca inteligente pronta para acompanharmos todas as movimentações, interações e follow-ups."}
+                </p>
+                {searchMovimentos.trim() && (
+                  <div className="pt-1">
+                    <Button
+                      size="sm"
+                      onClick={() => {
+                        setGlobalSearchQuery(searchMovimentos);
+                        setGlobalSearchOpen(true);
+                      }}
+                      className="bg-[#18345B] hover:bg-[#142C52] text-white text-xs font-bold"
+                    >
+                      <Search className="mr-1.5 h-3.5 w-3.5" />
+                      Buscar &ldquo;{searchMovimentos}&rdquo; em todo o CRM
+                    </Button>
+                  </div>
+                )}
+              </div>
+            </CardContent>
           </Card>
         )}
       </main>
       </div>
+
+      <CrmGlobalSearchModal
+        open={globalSearchOpen}
+        onClose={() => setGlobalSearchOpen(false)}
+        query={globalSearchQuery}
+        onQueryChange={setGlobalSearchQuery}
+        contatosMatches={globalSearchResults.contatos}
+        oportunidadesMatches={globalSearchResults.oportunidades}
+        empresasMatches={globalSearchResults.empresas}
+        totalContatosHits={globalSearchResults.totalContatos}
+        totalOportunidadesHits={globalSearchResults.totalOportunidades}
+        totalEmpresasHits={globalSearchResults.totalEmpresas}
+        onSelectContato={(item, q) => {
+          setGlobalSearchOpen(false);
+          setActiveTab("contatos");
+          setFilterOrigem("Todas");
+          setSearchContatos(item.email || `${item.nome} ${item.sobrenome}`.trim() || q);
+        }}
+        onSelectOportunidade={(item, q) => {
+          setGlobalSearchOpen(false);
+          setActiveTab("oportunidades");
+          setFilterStatusOp("Todos");
+          setSearchOportunidades(item.nome_oportunidade || formatNumeroOp(item.numero) || q);
+        }}
+        onSelectEmpresa={(item, q) => {
+          setGlobalSearchOpen(false);
+          setActiveTab("empresas");
+          setSearchEmpresas(item.cnpj || item.nome_fantasia || item.razao_social || q);
+        }}
+        onApplyToTab={(tab, q) => {
+          setGlobalSearchOpen(false);
+          setActiveTab(tab);
+          if (tab === "contatos") {
+            setFilterOrigem("Todas");
+            setSearchContatos(q);
+          } else if (tab === "oportunidades") {
+            setFilterStatusOp("Todos");
+            setSearchOportunidades(q);
+          } else if (tab === "empresas") {
+            setSearchEmpresas(q);
+          }
+        }}
+      />
 
       {showImportContatosModal && (
         <CrmImportContatosModal

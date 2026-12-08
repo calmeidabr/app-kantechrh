@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useDeferredValue, useEffect } from "react";
 import {
   Building2,
   Check,
@@ -20,6 +20,8 @@ import {
   X,
 } from "lucide-react";
 import { CrmImportCnpjsModal } from "@/components/crm/crm-import-cnpjs-modal";
+import { CrmSessionSearchBar } from "@/components/crm/crm-smart-search";
+import { buildSearchIndex, runSmartSearch } from "@/lib/crm-search";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -95,15 +97,26 @@ export function CrmEmpresasSection({
   onReload,
   onFeedback,
   onError,
+  initialSearch = "",
+  onSearchChange,
 }: {
   empresas: CrmEmpresaItem[];
   contatos: CrmContatoRef[];
   onReload: () => Promise<void>;
   onFeedback: (msg: string) => void;
   onError: (msg: string) => void;
+  initialSearch?: string;
+  onSearchChange?: (q: string) => void;
 }) {
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useState(initialSearch);
   const [visibleCount, setVisibleCount] = useState(20);
+
+  useEffect(() => {
+    setSearch(initialSearch);
+    setVisibleCount(20);
+  }, [initialSearch]);
+
+  const deferredSearch = useDeferredValue(search);
 
   // Modal Adicionar / Editar Empresa
   const [showModal, setShowModal] = useState(false);
@@ -146,16 +159,6 @@ export function CrmEmpresasSection({
   // Modal Importar CNPJs em Lote (.xls/.xlsx)
   const [showImportCnpjs, setShowImportCnpjs] = useState(false);
 
-  const empresasFiltradas = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    if (!q) return empresas;
-    return empresas.filter((e) =>
-      `${e.razao_social} ${e.nome_fantasia} ${e.cnpj} ${e.municipio} ${e.uf} ${e.atividade_principal} ${e.cnae || ""} ${e.faixa_colaboradores || ""}`
-        .toLowerCase()
-        .includes(q)
-    );
-  }, [empresas, search]);
-
   const contatosById = useMemo(() => {
     const map = new Map<string, CrmContatoRef>();
     for (const c of contatos) {
@@ -163,6 +166,55 @@ export function CrmEmpresasSection({
     }
     return map;
   }, [contatos]);
+
+  const empresasSearchIndex = useMemo(
+    () =>
+      buildSearchIndex(empresas, (e) => {
+        const contatosNomes = (e.contatos_ids || [])
+          .map((cid) => {
+            const c = contatosById.get(String(cid));
+            return c ? `${c.nome} ${c.sobrenome}`.trim() : "";
+          })
+          .filter(Boolean)
+          .join(" ");
+
+        return {
+          primary: `${e.nome_fantasia || ""} ${e.razao_social || ""}`.trim(),
+          fields: [
+            { label: "ID", value: e.id },
+            { label: "CNPJ", value: e.cnpj },
+            { label: "Razão Social", value: e.razao_social },
+            { label: "Nome Fantasia", value: e.nome_fantasia },
+            { label: "Situação", value: e.situacao_cadastral },
+            { label: "Porte", value: e.porte },
+            { label: "Atividade", value: e.atividade_principal },
+            { label: "CNAE", value: e.cnae },
+            { label: "Site", value: e.site },
+            { label: "E-mail", value: e.email },
+            { label: "Telefone", value: e.telefone },
+            { label: "Logradouro", value: e.logradouro },
+            { label: "Número", value: e.numero },
+            { label: "Complemento", value: e.complemento },
+            { label: "Bairro", value: e.bairro },
+            { label: "Município", value: e.municipio },
+            { label: "UF", value: e.uf },
+            { label: "CEP", value: e.cep },
+            { label: "Data Abertura", value: e.data_abertura },
+            { label: "Capital Social", value: e.capital_social ? formatBRL(e.capital_social) : "" },
+            { label: "Colaboradores", value: e.num_colaboradores },
+            { label: "Faixa Colaboradores", value: e.faixa_colaboradores },
+            { label: "Faturamento Anual", value: e.faturamento_anual ? `${e.faturamento_anual} ${formatBRL(e.faturamento_anual)}` : "" },
+            { label: "Contatos Associados", value: contatosNomes },
+          ],
+        };
+      }),
+    [empresas, contatosById]
+  );
+
+  const empresasFiltradas = useMemo(() => {
+    if (!deferredSearch.trim()) return empresas;
+    return runSmartSearch(empresasSearchIndex, deferredSearch).map((m) => m.item);
+  }, [empresas, empresasSearchIndex, deferredSearch]);
 
   const totalContatosAssociados = useMemo(() => {
     const set = new Set<string>();
@@ -436,15 +488,26 @@ export function CrmEmpresasSection({
     }
   };
 
+  const contatosAssocIndex = useMemo(
+    () =>
+      buildSearchIndex(contatos, (c) => ({
+        primary: `${c.nome} ${c.sobrenome}`.trim(),
+        fields: [
+          { label: "Nome", value: `${c.nome} ${c.sobrenome}`.trim() },
+          { label: "E-mail", value: c.email },
+          { label: "Celular", value: c.celular },
+          { label: "Cargo", value: c.cargo_funcao },
+          { label: "Empresa", value: c.empresa },
+          { label: "Origem", value: c.origem_contato },
+        ],
+      })),
+    [contatos]
+  );
+
   const contatosModalFiltrados = useMemo(() => {
-    const q = assocSearch.trim().toLowerCase();
-    if (!q) return contatos;
-    return contatos.filter((c) =>
-      `${c.nome} ${c.sobrenome} ${c.email} ${c.cargo_funcao} ${c.empresa}`
-        .toLowerCase()
-        .includes(q)
-    );
-  }, [contatos, assocSearch]);
+    if (!assocSearch.trim()) return contatos;
+    return runSmartSearch(contatosAssocIndex, assocSearch).map((m) => m.item);
+  }, [contatos, contatosAssocIndex, assocSearch]);
 
   return (
     <div className="space-y-5">
@@ -526,18 +589,18 @@ export function CrmEmpresasSection({
           </div>
 
           <div className="pt-2 flex flex-wrap items-center justify-between gap-2">
-            <div className="relative w-full max-w-md">
-              <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
-              <Input
-                value={search}
-                onChange={(e) => {
-                  setSearch(e.target.value);
-                  setVisibleCount(20);
-                }}
-                placeholder="Buscar por Razão Social, Nome Fantasia, CNPJ, CNAE ou cidade..."
-                className="pl-9 h-9 text-xs"
-              />
-            </div>
+            <CrmSessionSearchBar
+              value={search}
+              onChange={(next) => {
+                setSearch(next);
+                setVisibleCount(20);
+                onSearchChange?.(next);
+              }}
+              placeholder="Buscar qualquer trecho: nome, CNPJ, CNAE, cidade, UF, e-mail, faturamento, colaboradores..."
+              totalCount={empresas.length}
+              filteredCount={empresasFiltradas.length}
+              className="w-full max-w-xl"
+            />
             <span className="text-xs text-slate-500">
               Exibindo <strong>{Math.min(visibleCount, empresasFiltradas.length)}</strong> de{" "}
               <strong>{empresasFiltradas.length}</strong> empresa(s)
