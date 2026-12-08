@@ -655,9 +655,14 @@ export function CrmEmpresasSection({
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
                           <div className="flex items-center gap-2 flex-wrap">
-                            <h3 className="text-sm font-extrabold text-slate-900 dark:text-white truncate">
+                            <button
+                              type="button"
+                              onClick={() => openEditarEmpresa(emp)}
+                              title="Abrir informações da empresa"
+                              className="cursor-pointer text-left text-sm font-extrabold text-slate-900 dark:text-white truncate hover:text-[#18345B] dark:hover:text-blue-400 hover:underline"
+                            >
                               {emp.nome_fantasia || emp.razao_social}
-                            </h3>
+                            </button>
                             {emp.situacao_cadastral && (
                               <Badge
                                 variant={

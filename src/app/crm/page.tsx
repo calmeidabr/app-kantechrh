@@ -332,6 +332,32 @@ export default function CrmKantechPage() {
   // Feedbacks
   const [feedbackMsg, setFeedbackMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+
+  const handleCopyText = useCallback(async (key: string, value: string) => {
+    const clean = String(value || "").trim();
+    if (!clean) return;
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(clean);
+      } else {
+        const ta = document.createElement("textarea");
+        ta.value = clean;
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand("copy");
+        document.body.removeChild(ta);
+      }
+      setCopiedKey(key);
+      setTimeout(() => {
+        setCopiedKey((prev) => (prev === key ? null : prev));
+      }, 1800);
+    } catch {
+      // ignore clipboard errors
+    }
+  }, []);
 
   // Filtros - Aba Cadastros
   const [searchContatos, setSearchContatos] = useState("");
@@ -1778,14 +1804,19 @@ export default function CrmKantechPage() {
                                 </div>
                               )}
                               <div className="min-w-0">
-                                <div className="font-bold text-slate-900 dark:text-white truncate">
+                                <button
+                                  type="button"
+                                  onClick={() => openEditarContato(c)}
+                                  title="Abrir informações do contato"
+                                  className="block max-w-full cursor-pointer text-left font-bold text-slate-900 dark:text-white truncate hover:text-[#18345B] dark:hover:text-blue-400 hover:underline"
+                                >
                                   {c.nome}{" "}
                                   {c.sobrenome && (
                                     <span className="font-semibold">
                                       {c.sobrenome}
                                     </span>
                                   )}
-                                </div>
+                                </button>
                                 {c.linkedin && (
                                   <a
                                     href={
@@ -1805,20 +1836,72 @@ export default function CrmKantechPage() {
                             </div>
                           </td>
                           <td className="px-3 py-3">
-                            <div className="flex flex-col gap-0.5">
+                            <div className="flex flex-col gap-1">
                               {c.email ? (
-                                <span className="inline-flex items-center gap-1 text-slate-700 dark:text-slate-300">
-                                  <Mail className="h-3 w-3 text-slate-400" />
-                                  {c.email}
-                                </span>
+                                <div className="inline-flex items-center gap-1.5 text-slate-700 dark:text-slate-300">
+                                  <Mail className="h-3 w-3 shrink-0 text-slate-400" />
+                                  <span className="truncate max-w-[210px]" title={c.email}>
+                                    {c.email}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      handleCopyText(`email_${c.id}`, c.email)
+                                    }
+                                    title={
+                                      copiedKey === `email_${c.id}`
+                                        ? "E-mail copiado!"
+                                        : "Copiar e-mail"
+                                    }
+                                    className={`inline-flex h-5 shrink-0 items-center gap-0.5 rounded px-1 text-[10px] font-semibold transition-colors ${
+                                      copiedKey === `email_${c.id}`
+                                        ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                                        : "text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+                                    }`}
+                                  >
+                                    {copiedKey === `email_${c.id}` ? (
+                                      <>
+                                        <Check className="h-3 w-3" />
+                                        <span>Copiado</span>
+                                      </>
+                                    ) : (
+                                      <Copy className="h-3 w-3" />
+                                    )}
+                                  </button>
+                                </div>
                               ) : (
                                 <span className="text-slate-400">—</span>
                               )}
                               {c.celular && (
-                                <span className="inline-flex items-center gap-1 text-[11px] text-slate-500">
-                                  <Phone className="h-3 w-3 text-slate-400" />
-                                  {c.celular}
-                                </span>
+                                <div className="inline-flex items-center gap-1.5 text-[11px] text-slate-500">
+                                  <Phone className="h-3 w-3 shrink-0 text-slate-400" />
+                                  <span>{c.celular}</span>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      handleCopyText(`cel_${c.id}`, c.celular)
+                                    }
+                                    title={
+                                      copiedKey === `cel_${c.id}`
+                                        ? "Celular copiado!"
+                                        : "Copiar celular"
+                                    }
+                                    className={`inline-flex h-5 shrink-0 items-center gap-0.5 rounded px-1 text-[10px] font-semibold transition-colors ${
+                                      copiedKey === `cel_${c.id}`
+                                        ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                                        : "text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+                                    }`}
+                                  >
+                                    {copiedKey === `cel_${c.id}` ? (
+                                      <>
+                                        <Check className="h-3 w-3" />
+                                        <span>Copiado</span>
+                                      </>
+                                    ) : (
+                                      <Copy className="h-3 w-3" />
+                                    )}
+                                  </button>
+                                </div>
                               )}
                             </div>
                           </td>
@@ -1991,7 +2074,14 @@ export default function CrmKantechPage() {
                           className="hover:bg-slate-50/80 dark:hover:bg-slate-900/40"
                         >
                           <td className="px-3.5 py-3 font-mono font-bold text-[#18345B] dark:text-blue-400">
-                            {formatNumeroOp(op.numero)}
+                            <button
+                              type="button"
+                              onClick={() => openEditarOportunidade(op)}
+                              title="Abrir informações da oportunidade"
+                              className="cursor-pointer hover:underline"
+                            >
+                              {formatNumeroOp(op.numero)}
+                            </button>
                           </td>
                           <td className="px-3 py-3">
                             <span className="inline-flex items-center gap-1.5 font-bold text-slate-900 dark:text-white">
@@ -2000,7 +2090,14 @@ export default function CrmKantechPage() {
                             </span>
                           </td>
                           <td className="px-3 py-3 font-medium text-slate-800 dark:text-slate-200">
-                            {op.nome_oportunidade}
+                            <button
+                              type="button"
+                              onClick={() => openEditarOportunidade(op)}
+                              title="Abrir informações da oportunidade"
+                              className="cursor-pointer text-left font-semibold text-slate-900 dark:text-white hover:text-[#18345B] dark:hover:text-blue-400 hover:underline"
+                            >
+                              {op.nome_oportunidade}
+                            </button>
                           </td>
                           <td className="px-3 py-3">
                             <select
@@ -2522,26 +2619,80 @@ export default function CrmKantechPage() {
                   <label className="mb-1 block text-xs font-semibold">
                     E-mail
                   </label>
-                  <Input
-                    type="email"
-                    value={formEmail}
-                    onChange={(e) => setFormEmail(e.target.value)}
-                    placeholder="nome@empresa.com.br"
-                    className="h-9 text-xs"
-                  />
+                  <div className="flex items-center gap-1.5">
+                    <Input
+                      type="email"
+                      value={formEmail}
+                      onChange={(e) => setFormEmail(e.target.value)}
+                      placeholder="nome@empresa.com.br"
+                      className="h-9 text-xs"
+                    />
+                    {formEmail.trim() && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="icon"
+                        onClick={() => handleCopyText("modal_email", formEmail)}
+                        title={
+                          copiedKey === "modal_email"
+                            ? "E-mail copiado!"
+                            : "Copiar e-mail"
+                        }
+                        className={`h-9 w-9 shrink-0 ${
+                          copiedKey === "modal_email"
+                            ? "border-emerald-500 text-emerald-600"
+                            : ""
+                        }`}
+                      >
+                        {copiedKey === "modal_email" ? (
+                          <Check className="h-3.5 w-3.5" />
+                        ) : (
+                          <Copy className="h-3.5 w-3.5" />
+                        )}
+                      </Button>
+                    )}
+                  </div>
                 </div>
                 <div>
                   <label className="mb-1 block text-xs font-semibold">
                     Celular
                   </label>
-                  <Input
-                    value={formCelular}
-                    onChange={(e) =>
-                      setFormCelular(formatPhoneBR(e.target.value))
-                    }
-                    placeholder="(11) 99999-9999"
-                    className="h-9 text-xs"
-                  />
+                  <div className="flex items-center gap-1.5">
+                    <Input
+                      value={formCelular}
+                      onChange={(e) =>
+                        setFormCelular(formatPhoneBR(e.target.value))
+                      }
+                      placeholder="(11) 99999-9999"
+                      className="h-9 text-xs"
+                    />
+                    {formCelular.trim() && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="icon"
+                        onClick={() =>
+                          handleCopyText("modal_celular", formCelular)
+                        }
+                        title={
+                          copiedKey === "modal_celular"
+                            ? "Celular copiado!"
+                            : "Copiar celular"
+                        }
+                        className={`h-9 w-9 shrink-0 ${
+                          copiedKey === "modal_celular"
+                            ? "border-emerald-500 text-emerald-600"
+                            : ""
+                        }`}
+                      >
+                        {copiedKey === "modal_celular" ? (
+                          <Check className="h-3.5 w-3.5" />
+                        ) : (
+                          <Copy className="h-3.5 w-3.5" />
+                        )}
+                      </Button>
+                    )}
+                  </div>
                 </div>
               </div>
 
