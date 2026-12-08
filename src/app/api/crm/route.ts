@@ -466,6 +466,7 @@ async function readEmpresasCrm(): Promise<{
   if (tableName) {
     // Leitura paginada em blocos de 1.000 linhas para suportar >1.000 empresas sem corte do Supabase
     const allRows: Record<string, unknown>[] = [];
+    const seenIds = new Set<string>();
     const pageSize = 1000;
     let from = 0;
     let readError: { code?: string; message?: string } | null = null;
@@ -475,6 +476,7 @@ async function readEmpresasCrm(): Promise<{
         .from(tableName)
         .select("*")
         .order("created_at", { ascending: false })
+        .order("id", { ascending: false })
         .range(from, from + pageSize - 1);
 
       if (pageErr) {
@@ -482,7 +484,12 @@ async function readEmpresasCrm(): Promise<{
         break;
       }
       if (!Array.isArray(pageData) || pageData.length === 0) break;
-      allRows.push(...(pageData as Record<string, unknown>[]));
+      for (const row of pageData as Record<string, unknown>[]) {
+        const key = String(row.id ?? "");
+        if (key && seenIds.has(key)) continue;
+        if (key) seenIds.add(key);
+        allRows.push(row);
+      }
       if (pageData.length < pageSize) break;
       from += pageSize;
     }
@@ -561,6 +568,7 @@ async function readEmpresasCrm(): Promise<{
       .select("id, descricao, created_at")
       .eq("nome", FALLBACK_EMPRESA_TAG)
       .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
       .range(fbFrom, fbFrom + 999);
     if (fbErr || !Array.isArray(fbPage) || fbPage.length === 0) break;
     fbRowsAll.push(

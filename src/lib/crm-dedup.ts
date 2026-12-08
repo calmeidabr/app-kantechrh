@@ -133,9 +133,22 @@ export function oportunidadeCompletenessScore(op: DedupOportunidade): number {
   return score;
 }
 
+function dedupeById<T extends { id: number | string }>(items: T[]): T[] {
+  const seen = new Set<string>();
+  const unique: T[] = [];
+  for (const item of items) {
+    const key = String(item.id);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    unique.push(item);
+  }
+  return unique;
+}
+
 export function findDuplicateEmpresas(
-  empresas: CrmEmpresaItem[]
+  rawEmpresas: CrmEmpresaItem[]
 ): DuplicateGroup<CrmEmpresaItem, EmpresaDupReason>[] {
+  const empresas = dedupeById(rawEmpresas);
   const groups: DuplicateGroup<CrmEmpresaItem, EmpresaDupReason>[] = [];
   const seenClusterSignature = new Set<string>();
 
@@ -238,8 +251,9 @@ export function findDuplicateEmpresas(
 }
 
 export function findDuplicateContatos(
-  contatos: DedupContato[]
+  rawContatos: DedupContato[]
 ): DuplicateGroup<DedupContato, ContatoDupReason>[] {
+  const contatos = dedupeById(rawContatos);
   const groups: DuplicateGroup<DedupContato, ContatoDupReason>[] = [];
   const seen = new Set<string>();
 
@@ -320,8 +334,9 @@ export function findDuplicateContatos(
 }
 
 export function findDuplicateOportunidades(
-  oportunidades: DedupOportunidade[]
+  rawOportunidades: DedupOportunidade[]
 ): DuplicateGroup<DedupOportunidade, OportunidadeDupReason>[] {
+  const oportunidades = dedupeById(rawOportunidades);
   const groups: DuplicateGroup<DedupOportunidade, OportunidadeDupReason>[] = [];
   const seen = new Set<string>();
 

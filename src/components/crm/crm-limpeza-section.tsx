@@ -184,6 +184,7 @@ export function CrmLimpezaSection({
     detail: string;
     totalMergedInSession: number;
   } | null>(null);
+  const [localError, setLocalError] = useState<string | null>(null);
   const [mergeModal, setMergeModal] = useState<MergeModalState | null>(null);
   const [savingModal, setSavingModal] = useState(false);
 
@@ -315,6 +316,18 @@ export function CrmLimpezaSection({
     label?: string;
   }) => {
     setMergingKey(params.groupKey);
+    setLocalError(null);
+    const cleanDupIds = params.duplicateIds.filter(
+      (id) => String(id) !== String(params.masterId)
+    );
+    if (cleanDupIds.length === 0) {
+      setMergingKey(null);
+      const msg =
+        "Os registros deste grupo possuem o mesmo ID interno. Clique em 'Reescanear Base' para atualizar.";
+      setLocalError(msg);
+      onError(msg);
+      return false;
+    }
     try {
       const res = await fetch("/api/crm", {
         method: "POST",
@@ -324,13 +337,15 @@ export function CrmLimpezaSection({
           entity: "merge",
           target: params.target,
           master_id: params.masterId,
-          duplicate_ids: params.duplicateIds,
+          duplicate_ids: cleanDupIds,
           merged_data: params.mergedData,
         }),
       });
       const json = await res.json();
       if (!res.ok || !json?.success) {
-        onError(json?.error || "Não foi possível realizar o merge.");
+        const msg = json?.error || "Não foi possível realizar o merge.";
+        setLocalError(msg);
+        onError(msg);
         return false;
       }
 
@@ -350,7 +365,7 @@ export function CrmLimpezaSection({
       const title = params.label
         ? `Merge concluído: ${params.label}`
         : "Merge concluído com sucesso!";
-      const detail = `${params.duplicateIds.length} ${entityLabel} duplicado(s) unificado(s) no registro principal (ID ${params.masterId}) e removido(s) da lista.`;
+      const detail = `${cleanDupIds.length} ${entityLabel} duplicado(s) unificado(s) no registro principal (ID ${params.masterId}) e removido(s) da lista.`;
 
       setLastMergeConfirmation((prev) => ({
         title,
@@ -365,7 +380,7 @@ export function CrmLimpezaSection({
         onMerged({
           target: params.target,
           masterId: params.masterId,
-          duplicateIds: params.duplicateIds,
+          duplicateIds: cleanDupIds,
           mergedData: params.mergedData,
         });
       } else {
@@ -651,6 +666,23 @@ export function CrmLimpezaSection({
               Reescanear Base
             </Button>
           </div>
+
+          {localError && (
+            <div className="flex items-start justify-between gap-3 rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-rose-900 dark:text-rose-100">
+              <div className="flex items-start gap-2.5 min-w-0">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600 dark:text-rose-400" />
+                <span className="text-xs font-semibold">{localError}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setLocalError(null)}
+                className="rounded p-0.5 text-rose-700 hover:bg-rose-500/20 dark:text-rose-300"
+                aria-label="Fechar erro"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+          )}
 
           {lastMergeConfirmation && (
             <div className="flex items-start justify-between gap-3 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-4 py-3 text-emerald-900 dark:text-emerald-100">
