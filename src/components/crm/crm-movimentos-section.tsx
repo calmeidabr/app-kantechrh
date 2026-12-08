@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState, useRef } from "react";
+import React, { useMemo, useState, useRef, useEffect } from "react";
 import {
   Briefcase,
   Calendar,
@@ -232,6 +232,35 @@ export function CrmMovimentosSection({
   const [selectedDate, setSelectedDate] = useState<string>(todayIso);
   const [tipoFilter, setTipoFilter] = useState<"todos" | CrmMovimentoTipo>("todos");
   const [panelMode, setPanelMode] = useState<"dia" | "mes">("dia");
+  const [headerAddMenuOpen, setHeaderAddMenuOpen] = useState(false);
+  const [panelAddMenuOpen, setPanelAddMenuOpen] = useState(false);
+
+  const headerAddMenuRef = useRef<HTMLDivElement | null>(null);
+  const panelAddMenuRef = useRef<HTMLDivElement | null>(null);
+  const dayPanelRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!headerAddMenuOpen && !panelAddMenuOpen) return;
+    function handleOutside(ev: MouseEvent) {
+      const target = ev.target as Node;
+      if (
+        headerAddMenuOpen &&
+        headerAddMenuRef.current &&
+        !headerAddMenuRef.current.contains(target)
+      ) {
+        setHeaderAddMenuOpen(false);
+      }
+      if (
+        panelAddMenuOpen &&
+        panelAddMenuRef.current &&
+        !panelAddMenuRef.current.contains(target)
+      ) {
+        setPanelAddMenuOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", handleOutside);
+    return () => document.removeEventListener("mousedown", handleOutside);
+  }, [headerAddMenuOpen, panelAddMenuOpen]);
 
   // Modal de criação / edição
   const [modalOpen, setModalOpen] = useState(false);
@@ -633,49 +662,111 @@ export function CrmMovimentosSection({
 
   return (
     <div className="space-y-4">
-      {/* Cabeçalho + Ações rápidas dos 3 movimentos + Busca */}
+      {/* Cabeçalho limpo com botão + (abre seleção dos 3 movimentos) + Busca */}
       <Card className="border-slate-200/80 dark:border-slate-800">
-        <CardHeader className="pb-3">
-          <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-            <div>
+        <CardHeader className="p-3.5 sm:p-6 pb-3 sm:pb-3">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
               <CardTitle className="flex items-center gap-2 text-base">
-                <Calendar className="h-4 w-4 text-[#18345B] dark:text-blue-400" />
+                <Calendar className="h-4 w-4 shrink-0 text-[#18345B] dark:text-blue-400" />
                 Agenda de Movimentos
               </CardTitle>
-              <CardDescription className="text-xs">
-                Organize ligações, e-mails e anotações importantes (com documentos anexados) por data, vinculados a contatos e oportunidades.
+              <CardDescription className="mt-0.5 text-xs">
+                Organize ligações, e-mails e anotações importantes por data, vinculados a contatos e oportunidades.
               </CardDescription>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
+            {/* Botão único + que revela as 3 opções ao clicar */}
+            <div ref={headerAddMenuRef} className="relative shrink-0">
               <Button
+                type="button"
                 size="sm"
-                onClick={() => openNewModal("ligacao")}
-                className="h-8 bg-emerald-600 text-xs font-semibold text-white hover:bg-emerald-700"
+                onClick={() => setHeaderAddMenuOpen((prev) => !prev)}
+                aria-expanded={headerAddMenuOpen}
+                title="Adicionar novo movimento"
+                className="h-9 rounded-xl bg-[#18345B] px-3 text-xs font-bold text-white shadow-sm hover:bg-[#132948] dark:bg-blue-600 dark:hover:bg-blue-700"
               >
-                <Phone className="mr-1.5 h-3.5 w-3.5" />
-                + Ligação
+                <Plus
+                  className={`h-4 w-4 transition-transform duration-150 ${
+                    headerAddMenuOpen ? "rotate-45" : ""
+                  }`}
+                />
+                <span className="ml-1.5 hidden sm:inline">Novo Movimento</span>
               </Button>
-              <Button
-                size="sm"
-                onClick={() => openNewModal("email")}
-                className="h-8 bg-sky-600 text-xs font-semibold text-white hover:bg-sky-700"
-              >
-                <Mail className="mr-1.5 h-3.5 w-3.5" />
-                + E-mail
-              </Button>
-              <Button
-                size="sm"
-                onClick={() => openNewModal("anotacao")}
-                className="h-8 bg-amber-600 text-xs font-semibold text-white hover:bg-amber-700"
-              >
-                <StickyNote className="mr-1.5 h-3.5 w-3.5" />
-                + Anotação
-              </Button>
+
+              {headerAddMenuOpen && (
+                <div className="absolute right-0 top-11 z-40 w-60 overflow-hidden rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-700 dark:bg-slate-900">
+                  <p className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                    Selecione o movimento
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setHeaderAddMenuOpen(false);
+                      openNewModal("ligacao");
+                    }}
+                    className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-emerald-50 dark:hover:bg-emerald-950/30"
+                  >
+                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
+                      <Phone className="h-3.5 w-3.5" />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-slate-900 dark:text-white">
+                        Ligação
+                      </p>
+                      <p className="text-[10px] text-slate-500">
+                        Registrar chamada ou retorno
+                      </p>
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setHeaderAddMenuOpen(false);
+                      openNewModal("email");
+                    }}
+                    className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-sky-50 dark:hover:bg-sky-950/30"
+                  >
+                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-sky-500/15 text-sky-700 dark:text-sky-300">
+                      <Mail className="h-3.5 w-3.5" />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-slate-900 dark:text-white">
+                        E-mail
+                      </p>
+                      <p className="text-[10px] text-slate-500">
+                        Registrar envio ou resposta
+                      </p>
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setHeaderAddMenuOpen(false);
+                      openNewModal("anotacao");
+                    }}
+                    className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-amber-50 dark:hover:bg-amber-950/30"
+                  >
+                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-amber-500/15 text-amber-800 dark:text-amber-300">
+                      <StickyNote className="h-3.5 w-3.5" />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-slate-900 dark:text-white">
+                        Anotação Importante
+                      </p>
+                      <p className="text-[10px] text-slate-500">
+                        Permite anexar documentos
+                      </p>
+                    </div>
+                  </button>
+                </div>
+              )}
             </div>
           </div>
 
-          <div className="mt-3 flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="mt-3 flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
             <div className="flex-1">
               <CrmSessionSearchBar
                 value={searchQuery}
@@ -686,8 +777,8 @@ export function CrmMovimentosSection({
               />
             </div>
 
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="mr-1 hidden items-center text-[11px] font-medium text-slate-400 sm:inline-flex">
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-1 lg:pb-0">
+              <span className="mr-1 hidden shrink-0 items-center text-[11px] font-medium text-slate-400 sm:inline-flex">
                 <Filter className="mr-1 h-3 w-3" />
                 Tipo:
               </span>
@@ -705,7 +796,7 @@ export function CrmMovimentosSection({
                     key={tab.id}
                     type="button"
                     onClick={() => setTipoFilter(tab.id)}
-                    className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                    className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors ${
                       active
                         ? "bg-[#18345B] text-white dark:bg-blue-600"
                         : "bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
@@ -733,21 +824,21 @@ export function CrmMovimentosSection({
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
         {/* CALENDÁRIO MENSAL */}
         <Card className="border-slate-200/80 dark:border-slate-800 xl:col-span-8">
-          <CardHeader className="pb-3">
+          <CardHeader className="p-3.5 sm:p-6 pb-3 sm:pb-3">
             {/* Navegação de Ano e Mês */}
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex items-center justify-between gap-2 sm:justify-start">
                 <Button
                   type="button"
                   variant="outline"
                   size="icon"
-                  className="h-8 w-8"
+                  className="h-9 w-9 sm:h-8 sm:w-8"
                   onClick={handlePrevMonth}
                   title="Mês anterior"
                 >
                   <ChevronLeft className="h-4 w-4" />
                 </Button>
-                <div className="min-w-[165px] text-center">
+                <div className="min-w-[150px] text-center">
                   <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
                     {MESES_COMPLETOS[viewMonth]} {viewYear}
                   </h3>
@@ -756,7 +847,7 @@ export function CrmMovimentosSection({
                   type="button"
                   variant="outline"
                   size="icon"
-                  className="h-8 w-8"
+                  className="h-9 w-9 sm:h-8 sm:w-8"
                   onClick={handleNextMonth}
                   title="Próximo mês"
                 >
@@ -764,12 +855,12 @@ export function CrmMovimentosSection({
                 </Button>
               </div>
 
-              <div className="flex items-center gap-1.5">
+              <div className="flex items-center justify-center gap-1.5 sm:justify-end">
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
-                  className="h-8 text-xs"
+                  className="h-8 flex-1 text-xs sm:flex-none"
                   onClick={() => setViewYear((y) => y - 1)}
                 >
                   {viewYear - 1}
@@ -778,7 +869,7 @@ export function CrmMovimentosSection({
                   type="button"
                   variant="outline"
                   size="sm"
-                  className="h-8 text-xs font-semibold text-[#18345B] dark:text-blue-400"
+                  className="h-8 flex-1 text-xs font-semibold text-[#18345B] dark:text-blue-400 sm:flex-none"
                   onClick={handleGoToday}
                 >
                   Hoje
@@ -787,7 +878,7 @@ export function CrmMovimentosSection({
                   type="button"
                   variant="outline"
                   size="sm"
-                  className="h-8 text-xs"
+                  className="h-8 flex-1 text-xs sm:flex-none"
                   onClick={() => setViewYear((y) => y + 1)}
                 >
                   {viewYear + 1}
@@ -795,8 +886,8 @@ export function CrmMovimentosSection({
               </div>
             </div>
 
-            {/* Barra rápida dos 12 meses */}
-            <div className="mt-3 grid grid-cols-4 gap-1 sm:grid-cols-6 md:grid-cols-12">
+            {/* Barra rápida dos 12 meses (scroll horizontal suave no mobile, grade no desktop) */}
+            <div className="mt-3 flex gap-1.5 overflow-x-auto pb-1 sm:grid sm:grid-cols-6 sm:gap-1 sm:overflow-visible sm:pb-0 md:grid-cols-12">
               {MESES_CURTOS.map((label, idx) => {
                 const isActive = idx === viewMonth;
                 const count = monthCounts[idx];
@@ -805,7 +896,7 @@ export function CrmMovimentosSection({
                     key={label}
                     type="button"
                     onClick={() => setViewMonth(idx)}
-                    className={`relative flex flex-col items-center justify-center rounded-lg border py-1.5 text-[11px] font-semibold transition-all ${
+                    className={`relative flex min-w-[52px] shrink-0 flex-col items-center justify-center rounded-lg border py-1.5 text-[11px] font-semibold transition-all sm:min-w-0 ${
                       isActive
                         ? "border-[#18345B] bg-[#18345B] text-white shadow-sm dark:border-blue-500 dark:bg-blue-600"
                         : "border-slate-200/70 bg-slate-50/70 text-slate-600 hover:border-slate-300 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900/40 dark:text-slate-300 dark:hover:bg-slate-800"
@@ -829,20 +920,20 @@ export function CrmMovimentosSection({
             </div>
           </CardHeader>
 
-          <CardContent className="pt-0">
+          <CardContent className="px-2.5 pb-3.5 pt-0 sm:px-6 sm:pb-6">
             {/* Cabeçalho dos dias da semana */}
             <div className="grid grid-cols-7 gap-1 pb-1.5 text-center">
               {DIAS_SEMANA.map((d) => (
                 <div
                   key={d}
-                  className="py-1 text-[11px] font-bold uppercase tracking-wider text-slate-400"
+                  className="py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400 sm:text-[11px]"
                 >
                   {d}
                 </div>
               ))}
             </div>
 
-            {/* Grade dos dias */}
+            {/* Grade dos dias (compacta com indicadores coloridos no mobile, rica no desktop) */}
             <div className="grid grid-cols-7 gap-1">
               {calendarCells.map((cell) => {
                 const dayEvents = movimentosByDate.get(cell.iso) || [];
@@ -860,16 +951,24 @@ export function CrmMovimentosSection({
                         setViewYear(y);
                         setViewMonth(m - 1);
                       }
+                      if (typeof window !== "undefined" && window.innerWidth < 1280) {
+                        setTimeout(() => {
+                          dayPanelRef.current?.scrollIntoView({
+                            behavior: "smooth",
+                            block: "nearest",
+                          });
+                        }, 60);
+                      }
                     }}
-                    className={`group relative flex min-h-[86px] cursor-pointer flex-col rounded-xl border p-1.5 transition-all sm:min-h-[96px] ${
+                    className={`group relative flex min-h-[54px] cursor-pointer flex-col items-center rounded-xl border p-1 transition-all sm:min-h-[96px] sm:items-stretch sm:p-1.5 ${
                       isSelected
-                        ? "border-[#18345B] bg-[#18345B]/[0.05] ring-1 ring-[#18345B]/30 dark:border-blue-500 dark:bg-blue-500/10"
+                        ? "border-[#18345B] bg-[#18345B]/[0.06] ring-1 ring-[#18345B]/30 dark:border-blue-500 dark:bg-blue-500/10"
                         : cell.inCurrentMonth
                         ? "border-slate-200/80 bg-white hover:border-slate-300 hover:bg-slate-50/70 dark:border-slate-800 dark:bg-slate-950/40 dark:hover:bg-slate-900/60"
                         : "border-slate-100 bg-slate-50/50 text-slate-400 dark:border-slate-900 dark:bg-slate-950/20 dark:text-slate-600"
                     }`}
                   >
-                    <div className="flex items-center justify-between">
+                    <div className="flex w-full items-center justify-center sm:justify-between">
                       <span
                         className={`inline-flex h-6 w-6 items-center justify-center rounded-full text-xs font-bold ${
                           isToday
@@ -892,14 +991,34 @@ export function CrmMovimentosSection({
                           openNewModal("ligacao", cell.iso);
                         }}
                         title={`Adicionar movimento em ${formatDateShortBR(cell.iso)}`}
-                        className="hidden h-5 w-5 items-center justify-center rounded-md text-slate-400 hover:bg-[#18345B] hover:text-white group-hover:inline-flex"
+                        className="hidden h-5 w-5 items-center justify-center rounded-md text-slate-400 hover:bg-[#18345B] hover:text-white sm:group-hover:inline-flex"
                       >
                         <Plus className="h-3 w-3" />
                       </button>
                     </div>
 
-                    {/* Eventos do dia */}
-                    <div className="mt-1 flex flex-1 flex-col gap-0.5 overflow-hidden">
+                    {/* Mobile (< sm): pontos coloridos por tipo de movimento */}
+                    {dayEvents.length > 0 && (
+                      <div className="mt-1 flex flex-wrap items-center justify-center gap-0.5 sm:hidden">
+                        {dayEvents.slice(0, 4).map((ev) => {
+                          const meta = getTipoMeta(ev.tipo);
+                          return (
+                            <span
+                              key={String(ev.id)}
+                              className={`h-1.5 w-1.5 rounded-full ${meta.dotClass}`}
+                            />
+                          );
+                        })}
+                        {dayEvents.length > 4 && (
+                          <span className="text-[8px] font-bold text-slate-500">
+                            +{dayEvents.length - 4}
+                          </span>
+                        )}
+                      </div>
+                    )}
+
+                    {/* Desktop (>= sm): chips com nome do contato e ícone */}
+                    <div className="mt-1 hidden flex-1 flex-col gap-0.5 overflow-hidden sm:flex">
                       {dayEvents.slice(0, 3).map((ev) => {
                         const meta = getTipoMeta(ev.tipo);
                         const Icon = meta.icon;
@@ -929,12 +1048,31 @@ export function CrmMovimentosSection({
                 );
               })}
             </div>
+
+            {/* Legenda compacta no mobile */}
+            <div className="mt-3 flex flex-wrap items-center justify-center gap-3 text-[10px] text-slate-500 sm:hidden">
+              <span className="inline-flex items-center gap-1">
+                <span className="h-2 w-2 rounded-full bg-emerald-500" />
+                Ligação
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <span className="h-2 w-2 rounded-full bg-sky-500" />
+                E-mail
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <span className="h-2 w-2 rounded-full bg-amber-500" />
+                Anotação
+              </span>
+            </div>
           </CardContent>
         </Card>
 
         {/* PAINEL LATERAL: MOVIMENTOS DO DIA / MÊS / BUSCA */}
-        <Card className="flex flex-col border-slate-200/80 dark:border-slate-800 xl:col-span-4">
-          <CardHeader className="pb-3">
+        <Card
+          ref={dayPanelRef}
+          className="flex flex-col border-slate-200/80 dark:border-slate-800 xl:col-span-4"
+        >
+          <CardHeader className="p-3.5 sm:p-6 pb-3 sm:pb-3">
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
                 <CardTitle className="text-sm font-extrabold text-slate-900 dark:text-white">
@@ -956,7 +1094,7 @@ export function CrmMovimentosSection({
                   <button
                     type="button"
                     onClick={() => setPanelMode("dia")}
-                    className={`rounded-md px-2 py-1 text-[11px] font-semibold ${
+                    className={`rounded-md px-2.5 py-1 text-[11px] font-semibold ${
                       panelMode === "dia"
                         ? "bg-white text-slate-900 shadow-sm dark:bg-slate-800 dark:text-white"
                         : "text-slate-500 hover:text-slate-700"
@@ -967,7 +1105,7 @@ export function CrmMovimentosSection({
                   <button
                     type="button"
                     onClick={() => setPanelMode("mes")}
-                    className={`rounded-md px-2 py-1 text-[11px] font-semibold ${
+                    className={`rounded-md px-2.5 py-1 text-[11px] font-semibold ${
                       panelMode === "mes"
                         ? "bg-white text-slate-900 shadow-sm dark:bg-slate-800 dark:text-white"
                         : "text-slate-500 hover:text-slate-700"
@@ -979,17 +1117,64 @@ export function CrmMovimentosSection({
               )}
             </div>
 
-            <Button
-              size="sm"
-              onClick={() => openNewModal("ligacao", selectedDate)}
-              className="mt-2 h-8 w-full bg-[#18345B] text-xs font-semibold text-white hover:bg-[#132948] dark:bg-blue-600 dark:hover:bg-blue-700"
-            >
-              <Plus className="mr-1.5 h-3.5 w-3.5" />
-              Adicionar movimento em {formatDateShortBR(selectedDate)}
-            </Button>
+            {/* Botão + do dia: revela as 3 opções ao clicar */}
+            <div ref={panelAddMenuRef} className="relative mt-2">
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => setPanelAddMenuOpen((prev) => !prev)}
+                aria-expanded={panelAddMenuOpen}
+                className="h-9 w-full bg-[#18345B] text-xs font-semibold text-white hover:bg-[#132948] dark:bg-blue-600 dark:hover:bg-blue-700 sm:h-8"
+              >
+                <Plus
+                  className={`mr-1.5 h-3.5 w-3.5 transition-transform duration-150 ${
+                    panelAddMenuOpen ? "rotate-45" : ""
+                  }`}
+                />
+                Adicionar em {formatDateShortBR(selectedDate)}
+              </Button>
+
+              {panelAddMenuOpen && (
+                <div className="mt-1.5 grid grid-cols-3 gap-1.5 rounded-xl border border-slate-200 bg-slate-50/90 p-1.5 shadow-sm dark:border-slate-700 dark:bg-slate-900">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPanelAddMenuOpen(false);
+                      openNewModal("ligacao", selectedDate);
+                    }}
+                    className="flex flex-col items-center gap-1 rounded-lg border border-emerald-500/30 bg-white px-2 py-2 text-[11px] font-bold text-emerald-700 transition-colors hover:bg-emerald-50 dark:bg-slate-950 dark:text-emerald-300"
+                  >
+                    <Phone className="h-3.5 w-3.5" />
+                    Ligação
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPanelAddMenuOpen(false);
+                      openNewModal("email", selectedDate);
+                    }}
+                    className="flex flex-col items-center gap-1 rounded-lg border border-sky-500/30 bg-white px-2 py-2 text-[11px] font-bold text-sky-700 transition-colors hover:bg-sky-50 dark:bg-slate-950 dark:text-sky-300"
+                  >
+                    <Mail className="h-3.5 w-3.5" />
+                    E-mail
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPanelAddMenuOpen(false);
+                      openNewModal("anotacao", selectedDate);
+                    }}
+                    className="flex flex-col items-center gap-1 rounded-lg border border-amber-500/30 bg-white px-2 py-2 text-[11px] font-bold text-amber-800 transition-colors hover:bg-amber-50 dark:bg-slate-950 dark:text-amber-300"
+                  >
+                    <StickyNote className="h-3.5 w-3.5" />
+                    Anotação
+                  </button>
+                </div>
+              )}
+            </div>
           </CardHeader>
 
-          <CardContent className="flex-1 space-y-2.5 overflow-y-auto pt-0 max-h-[620px]">
+          <CardContent className="flex-1 space-y-2.5 overflow-y-auto px-3.5 pb-4 pt-0 sm:px-6 sm:pb-6 xl:max-h-[620px]">
             {panelMovimentos.length === 0 ? (
               <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/70 px-4 py-8 text-center dark:border-slate-800 dark:bg-slate-900/30">
                 <Calendar className="mx-auto h-7 w-7 text-slate-300 dark:text-slate-600" />
@@ -1093,20 +1278,29 @@ export function CrmMovimentosSection({
                     )}
 
                     {/* Vínculos: Contato + Oportunidade */}
-                    <div className="mt-2.5 flex flex-wrap gap-1.5 border-t border-slate-100 pt-2 dark:border-slate-800">
-                      <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-200">
-                        <User className="h-3 w-3 text-[#18345B] dark:text-blue-400" />
-                        {item.contato_nome || `Contato #${item.contato_id}`}
+                    <div className="mt-2.5 flex flex-col gap-1.5 border-t border-slate-100 pt-2 dark:border-slate-800">
+                      <div className="flex max-w-full items-center gap-1.5 rounded-md bg-slate-100 px-2 py-1 text-[11px] font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-200">
+                        <User className="h-3 w-3 shrink-0 text-[#18345B] dark:text-blue-400" />
+                        <span className="shrink-0 font-semibold">
+                          {item.contato_nome || `Contato #${item.contato_id}`}
+                        </span>
                         {item.empresa_nome && (
-                          <span className="text-slate-400">· {item.empresa_nome}</span>
+                          <span
+                            className="truncate text-slate-500 dark:text-slate-400"
+                            title={item.empresa_nome}
+                          >
+                            · {item.empresa_nome}
+                          </span>
                         )}
-                      </span>
+                      </div>
 
                       {item.oportunidade_id && (
-                        <span className="inline-flex items-center gap-1 rounded-md bg-indigo-50 px-2 py-0.5 text-[11px] font-medium text-indigo-700 dark:bg-indigo-950/40 dark:text-indigo-300">
-                          <Briefcase className="h-3 w-3" />
-                          {item.oportunidade_nome || `Oportunidade #${item.oportunidade_id}`}
-                        </span>
+                        <div className="flex max-w-full items-center gap-1.5 rounded-md bg-indigo-50 px-2 py-1 text-[11px] font-medium text-indigo-700 dark:bg-indigo-950/40 dark:text-indigo-300">
+                          <Briefcase className="h-3 w-3 shrink-0" />
+                          <span className="truncate">
+                            {item.oportunidade_nome || `Oportunidade #${item.oportunidade_id}`}
+                          </span>
+                        </div>
                       )}
                     </div>
 
@@ -1146,17 +1340,17 @@ export function CrmMovimentosSection({
         </Card>
       </div>
 
-      {/* MODAL: ADICIONAR / EDITAR MOVIMENTO */}
+      {/* MODAL: ADICIONAR / EDITAR MOVIMENTO (Bottom-sheet no mobile, centralizado no desktop) */}
       {modalOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs"
+          className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/60 p-0 backdrop-blur-xs sm:items-center sm:p-4"
           onClick={() => !saving && setModalOpen(false)}
         >
           <div
-            className="flex max-h-[92vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-slate-800 dark:bg-slate-900"
+            className="flex max-h-[92dvh] w-full max-w-xl flex-col overflow-hidden rounded-t-2xl border border-slate-200 bg-white shadow-2xl dark:border-slate-800 dark:bg-slate-900 sm:rounded-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4 dark:border-slate-800">
+            <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3.5 dark:border-slate-800 sm:px-5 sm:py-4">
               <div>
                 <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
                   {editingId ? "Editar Movimento" : "Novo Movimento na Agenda"}
