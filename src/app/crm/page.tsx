@@ -9,6 +9,9 @@ import React, {
 } from "react";
 import {
   Activity,
+  ArrowDownZA,
+  ArrowUpAZ,
+  ArrowUpDown,
   Briefcase,
   Building2,
   Camera,
@@ -362,6 +365,7 @@ export default function CrmKantechPage() {
   // Filtros - Aba Cadastros
   const [searchContatos, setSearchContatos] = useState("");
   const [filterOrigem, setFilterOrigem] = useState<string>("Todas");
+  const [sortContatos, setSortContatos] = useState<"padrao" | "az" | "za">("padrao");
 
   // Modal / Form - Contato
   const [showContatoModal, setShowContatoModal] = useState(false);
@@ -673,9 +677,18 @@ export default function CrmKantechPage() {
           (m) => m.item
         )
       : contatos;
-    if (filterOrigem === "Todas") return base;
-    return base.filter((c) => c.origem_contato === filterOrigem);
-  }, [contatos, contatosSearchIndex, deferredSearchContatos, filterOrigem]);
+    const filtered =
+      filterOrigem === "Todas"
+        ? base
+        : base.filter((c) => c.origem_contato === filterOrigem);
+    if (sortContatos === "padrao") return filtered;
+    const dir = sortContatos === "az" ? 1 : -1;
+    return [...filtered].sort((a, b) => {
+      const nameA = `${a.nome || ""} ${a.sobrenome || ""}`.trim();
+      const nameB = `${b.nome || ""} ${b.sobrenome || ""}`.trim();
+      return nameA.localeCompare(nameB, "pt-BR", { sensitivity: "base" }) * dir;
+    });
+  }, [contatos, contatosSearchIndex, deferredSearchContatos, filterOrigem, sortContatos]);
 
   // Filtragem Inteligente de Oportunidades
   const oportunidadesFiltradas = useMemo(() => {
@@ -1753,6 +1766,42 @@ export default function CrmKantechPage() {
                       </option>
                     ))}
                   </select>
+
+                  <Button
+                    type="button"
+                    variant={sortContatos === "padrao" ? "outline" : "default"}
+                    size="sm"
+                    onClick={() =>
+                      setSortContatos((prev) =>
+                        prev === "padrao" ? "az" : prev === "az" ? "za" : "padrao"
+                      )
+                    }
+                    title={
+                      sortContatos === "padrao"
+                        ? "Classificar contatos de A a Z"
+                        : sortContatos === "az"
+                        ? "Ordenado de A a Z (clique para Z a A)"
+                        : "Ordenado de Z a A (clique para ordem padrão)"
+                    }
+                    className={`h-9 gap-1.5 text-xs font-semibold ${
+                      sortContatos !== "padrao"
+                        ? "bg-[#18345B] hover:bg-[#142C52] text-white dark:bg-blue-600 dark:hover:bg-blue-700"
+                        : ""
+                    }`}
+                  >
+                    {sortContatos === "az" ? (
+                      <ArrowUpAZ className="h-3.5 w-3.5" />
+                    ) : sortContatos === "za" ? (
+                      <ArrowDownZA className="h-3.5 w-3.5" />
+                    ) : (
+                      <ArrowUpDown className="h-3.5 w-3.5" />
+                    )}
+                    {sortContatos === "az"
+                      ? "A–Z"
+                      : sortContatos === "za"
+                      ? "Z–A"
+                      : "Ordenar A–Z"}
+                  </Button>
                 </div>
               </div>
             </CardHeader>

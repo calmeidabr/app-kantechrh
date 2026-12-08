@@ -2,6 +2,9 @@
 
 import React, { useState, useMemo, useDeferredValue, useEffect } from "react";
 import {
+  ArrowDownZA,
+  ArrowUpAZ,
+  ArrowUpDown,
   Building2,
   Check,
   Edit3,
@@ -109,6 +112,7 @@ export function CrmEmpresasSection({
   onSearchChange?: (q: string) => void;
 }) {
   const [search, setSearch] = useState(initialSearch);
+  const [sortOrder, setSortOrder] = useState<"padrao" | "az" | "za">("padrao");
   const [visibleCount, setVisibleCount] = useState(20);
 
   useEffect(() => {
@@ -212,9 +216,17 @@ export function CrmEmpresasSection({
   );
 
   const empresasFiltradas = useMemo(() => {
-    if (!deferredSearch.trim()) return empresas;
-    return runSmartSearch(empresasSearchIndex, deferredSearch).map((m) => m.item);
-  }, [empresas, empresasSearchIndex, deferredSearch]);
+    const base = !deferredSearch.trim()
+      ? empresas
+      : runSmartSearch(empresasSearchIndex, deferredSearch).map((m) => m.item);
+    if (sortOrder === "padrao") return base;
+    const dir = sortOrder === "az" ? 1 : -1;
+    return [...base].sort((a, b) => {
+      const nameA = (a.nome_fantasia || a.razao_social || "").trim();
+      const nameB = (b.nome_fantasia || b.razao_social || "").trim();
+      return nameA.localeCompare(nameB, "pt-BR", { sensitivity: "base" }) * dir;
+    });
+  }, [empresas, empresasSearchIndex, deferredSearch, sortOrder]);
 
   const totalContatosAssociados = useMemo(() => {
     const set = new Set<string>();
@@ -589,18 +601,56 @@ export function CrmEmpresasSection({
           </div>
 
           <div className="pt-2 flex flex-wrap items-center justify-between gap-2">
-            <CrmSessionSearchBar
-              value={search}
-              onChange={(next) => {
-                setSearch(next);
-                setVisibleCount(20);
-                onSearchChange?.(next);
-              }}
-              placeholder="Buscar qualquer trecho: nome, CNPJ, CNAE, cidade, UF, e-mail, faturamento, colaboradores..."
-              totalCount={empresas.length}
-              filteredCount={empresasFiltradas.length}
-              className="w-full max-w-xl"
-            />
+            <div className="flex flex-wrap items-center gap-2 flex-1 min-w-[260px]">
+              <CrmSessionSearchBar
+                value={search}
+                onChange={(next) => {
+                  setSearch(next);
+                  setVisibleCount(20);
+                  onSearchChange?.(next);
+                }}
+                placeholder="Buscar qualquer trecho: nome, CNPJ, CNAE, cidade, UF, e-mail, faturamento, colaboradores..."
+                totalCount={empresas.length}
+                filteredCount={empresasFiltradas.length}
+                className="w-full max-w-xl"
+              />
+              <Button
+                type="button"
+                variant={sortOrder === "padrao" ? "outline" : "default"}
+                size="sm"
+                onClick={() => {
+                  setSortOrder((prev) =>
+                    prev === "padrao" ? "az" : prev === "az" ? "za" : "padrao"
+                  );
+                  setVisibleCount(20);
+                }}
+                title={
+                  sortOrder === "padrao"
+                    ? "Classificar empresas de A a Z"
+                    : sortOrder === "az"
+                    ? "Ordenado de A a Z (clique para Z a A)"
+                    : "Ordenado de Z a A (clique para ordem padrão)"
+                }
+                className={`h-9 gap-1.5 text-xs font-semibold shrink-0 ${
+                  sortOrder !== "padrao"
+                    ? "bg-[#18345B] hover:bg-[#142C52] text-white dark:bg-blue-600 dark:hover:bg-blue-700"
+                    : ""
+                }`}
+              >
+                {sortOrder === "az" ? (
+                  <ArrowUpAZ className="h-3.5 w-3.5" />
+                ) : sortOrder === "za" ? (
+                  <ArrowDownZA className="h-3.5 w-3.5" />
+                ) : (
+                  <ArrowUpDown className="h-3.5 w-3.5" />
+                )}
+                {sortOrder === "az"
+                  ? "A–Z"
+                  : sortOrder === "za"
+                  ? "Z–A"
+                  : "Ordenar A–Z"}
+              </Button>
+            </div>
             <span className="text-xs text-slate-500">
               Exibindo <strong>{Math.min(visibleCount, empresasFiltradas.length)}</strong> de{" "}
               <strong>{empresasFiltradas.length}</strong> empresa(s)
