@@ -63,7 +63,10 @@ import {
   CrmSessionSearchBar,
   CrmGlobalSearchModal,
 } from "@/components/crm/crm-smart-search";
-import { CrmLimpezaSection } from "@/components/crm/crm-limpeza-section";
+import {
+  CrmLimpezaSection,
+  type CrmMergeAppliedEvent,
+} from "@/components/crm/crm-limpeza-section";
 import { buildSearchIndex, runSmartSearch } from "@/lib/crm-search";
 import {
   findDuplicateContatos,
@@ -2283,6 +2286,76 @@ export default function CrmKantechPage() {
             contatos={contatos}
             oportunidades={oportunidades}
             onReload={loadCrmData}
+            onMerged={(ev: CrmMergeAppliedEvent) => {
+              const dupSet = new Set(ev.duplicateIds.map((id) => String(id)));
+              const masterKey = String(ev.masterId);
+
+              if (ev.target === "empresa") {
+                setEmpresasCrm((prev) =>
+                  prev
+                    .filter((e) => !dupSet.has(String(e.id)))
+                    .map((e) =>
+                      String(e.id) === masterKey
+                        ? {
+                            ...e,
+                            ...(ev.mergedData as Partial<CrmEmpresaItem>),
+                            id: e.id,
+                          }
+                        : e
+                    )
+                );
+              } else if (ev.target === "contato") {
+                setContatos((prev) =>
+                  prev
+                    .filter((c) => !dupSet.has(String(c.id)))
+                    .map((c) =>
+                      String(c.id) === masterKey
+                        ? {
+                            ...c,
+                            ...(ev.mergedData as Partial<CrmContato>),
+                            id: c.id,
+                          }
+                        : c
+                    )
+                );
+                // Reaponta vínculos locais em empresasCrm
+                setEmpresasCrm((prev) =>
+                  prev.map((e) => {
+                    if (!Array.isArray(e.contatos_ids) || e.contatos_ids.length === 0) {
+                      return e;
+                    }
+                    const hasDup = e.contatos_ids.some((cid) =>
+                      dupSet.has(String(cid))
+                    );
+                    if (!hasDup) return e;
+                    return {
+                      ...e,
+                      contatos_ids: Array.from(
+                        new Set(
+                          e.contatos_ids.map((cid) =>
+                            dupSet.has(String(cid)) ? masterKey : String(cid)
+                          )
+                        )
+                      ),
+                    };
+                  })
+                );
+              } else if (ev.target === "oportunidade") {
+                setOportunidades((prev) =>
+                  prev
+                    .filter((o) => !dupSet.has(String(o.id)))
+                    .map((o) =>
+                      String(o.id) === masterKey
+                        ? {
+                            ...o,
+                            ...(ev.mergedData as Partial<CrmOportunidade>),
+                            id: o.id,
+                          }
+                        : o
+                    )
+                );
+              }
+            }}
             onFeedback={(msg) => {
               setErrorMsg(null);
               setFeedbackMsg(msg);

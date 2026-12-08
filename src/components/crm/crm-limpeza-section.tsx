@@ -137,11 +137,19 @@ function getReasonBadgeClass(reason: string): string {
   }
 }
 
+export interface CrmMergeAppliedEvent {
+  target: "empresa" | "contato" | "oportunidade";
+  masterId: string | number;
+  duplicateIds: Array<string | number>;
+  mergedData: Record<string, unknown>;
+}
+
 export function CrmLimpezaSection({
   empresas,
   contatos,
   oportunidades,
   onReload,
+  onMerged,
   onFeedback,
   onError,
 }: {
@@ -149,6 +157,7 @@ export function CrmLimpezaSection({
   contatos: DedupContato[];
   oportunidades: DedupOportunidade[];
   onReload: () => Promise<void>;
+  onMerged?: (event: CrmMergeAppliedEvent) => void;
   onFeedback: (msg: string) => void;
   onError: (msg: string) => void;
 }) {
@@ -167,15 +176,38 @@ export function CrmLimpezaSection({
   );
   const [visibleCount, setVisibleCount] = useState(20);
   const [mergingKey, setMergingKey] = useState<string | null>(null);
+  const [mergedGroupKeys, setMergedGroupKeys] = useState<Set<string>>(
+    () => new Set()
+  );
+  const [lastMergeConfirmation, setLastMergeConfirmation] = useState<{
+    title: string;
+    detail: string;
+    totalMergedInSession: number;
+  } | null>(null);
   const [mergeModal, setMergeModal] = useState<MergeModalState | null>(null);
   const [savingModal, setSavingModal] = useState(false);
 
-  // Detecção de duplicados em todas as entidades
-  const dupEmpresas = useMemo(() => findDuplicateEmpresas(empresas), [empresas]);
-  const dupContatos = useMemo(() => findDuplicateContatos(contatos), [contatos]);
+  // Detecção de duplicados em todas as entidades (excluindo grupos já mesclados)
+  const dupEmpresas = useMemo(
+    () =>
+      findDuplicateEmpresas(empresas).filter(
+        (g) => !mergedGroupKeys.has(g.key)
+      ),
+    [empresas, mergedGroupKeys]
+  );
+  const dupContatos = useMemo(
+    () =>
+      findDuplicateContatos(contatos).filter(
+        (g) => !mergedGroupKeys.has(g.key)
+      ),
+    [contatos, mergedGroupKeys]
+  );
   const dupOportunidades = useMemo(
-    () => findDuplicateOportunidades(oportunidades),
-    [oportunidades]
+    () =>
+      findDuplicateOportunidades(oportunidades).filter(
+        (g) => !mergedGroupKeys.has(g.key)
+      ),
+    [oportunidades, mergedGroupKeys]
   );
 
   const excessEmpresas = useMemo(
@@ -280,6 +312,7 @@ export function CrmLimpezaSection({
     duplicateIds: Array<string | number>;
     mergedData: Record<string, unknown>;
     groupKey: string;
+    label?: string;
   }) => {
     setMergingKey(params.groupKey);
     try {
@@ -300,10 +333,44 @@ export function CrmLimpezaSection({
         onError(json?.error || "Não foi possível realizar o merge.");
         return false;
       }
-      onFeedback(
-        `Merge concluído com sucesso! ${params.duplicateIds.length} registro(s) duplicado(s) unificado(s) no registro principal.`
-      );
-      await onReload();
+
+      // Retira imediatamente o grupo da lista de duplicados
+      setMergedGroupKeys((prev) => {
+        const next = new Set(prev);
+        next.add(params.groupKey);
+        return next;
+      });
+
+      const entityLabel =
+        params.target === "empresa"
+          ? "empresa(s)"
+          : params.target === "contato"
+          ? "contato(s)"
+          : "oportunidade(s)";
+      const title = params.label
+        ? `Merge concluído: ${params.label}`
+        : "Merge concluído com sucesso!";
+      const detail = `${params.duplicateIds.length} ${entityLabel} duplicado(s) unificado(s) no registro principal (ID ${params.masterId}) e removido(s) da lista.`;
+
+      setLastMergeConfirmation((prev) => ({
+        title,
+        detail,
+        totalMergedInSession: (prev?.totalMergedInSession || 0) + 1,
+      }));
+
+      onFeedback(`${title} — ${detail}`);
+
+      // Atualiza estado local imediatamente (sem esperar reload lento) ou recarrega caso não haja callback
+      if (onMerged) {
+        onMerged({
+          target: params.target,
+          masterId: params.masterId,
+          duplicateIds: params.duplicateIds,
+          mergedData: params.mergedData,
+        });
+      } else {
+        await onReload();
+      }
       return true;
     } catch {
       onError("Falha de comunicação ao executar o merge dos registros.");
@@ -375,6 +442,7 @@ export function CrmLimpezaSection({
       duplicateIds: dupIds,
       mergedData,
       groupKey: group.key,
+      label: master.nome_fantasia || master.razao_social,
     });
   };
 
@@ -394,6 +462,7 @@ export function CrmLimpezaSection({
       duplicateIds: dupIds,
       mergedData,
       groupKey: group.key,
+      label: `${master.nome} ${master.sobrenome}`.trim(),
     });
   };
 
@@ -413,6 +482,7 @@ export function CrmLimpezaSection({
       duplicateIds: dupIds,
       mergedData,
       groupKey: group.key,
+      label: `${master.nome_oportunidade} (${master.empresa})`,
     });
   };
 
@@ -450,12 +520,25 @@ export function CrmLimpezaSection({
       (x) => String(x.id) === mergeModal.masterId
     );
     const masterId = (masterObj?.id ?? mergeModal.masterId) as string | number;
+    const label =
+      mergeModal.target === "empresa"
+        ? String(
+            mergeModal.draft.nome_fantasia ||
+              mergeModal.draft.razao_social ||
+              ""
+          )
+        : mergeModal.target === "contato"
+        ? `${String(mergeModal.draft.nome || "")} ${String(
+            mergeModal.draft.sobrenome || ""
+          )}`.trim()
+        : String(mergeModal.draft.nome_oportunidade || "");
     const ok = await executeMerge({
       target: mergeModal.target,
       masterId,
       duplicateIds,
       mergedData: mergeModal.draft,
       groupKey: mergeModal.groupKey,
+      label,
     });
     setSavingModal(false);
     if (ok) setMergeModal(null);
@@ -558,13 +641,51 @@ export function CrmLimpezaSection({
             <Button
               variant="outline"
               size="sm"
-              onClick={onReload}
+              onClick={async () => {
+                setMergedGroupKeys(new Set());
+                await onReload();
+              }}
               className="h-8 text-xs font-semibold shrink-0"
             >
               <RefreshCw className="mr-1.5 h-3.5 w-3.5" />
               Reescanear Base
             </Button>
           </div>
+
+          {lastMergeConfirmation && (
+            <div className="flex items-start justify-between gap-3 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-4 py-3 text-emerald-900 dark:text-emerald-100">
+              <div className="flex items-start gap-2.5 min-w-0">
+                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-xs font-extrabold">
+                      {lastMergeConfirmation.title}
+                    </span>
+                    <Badge
+                      variant="outline"
+                      className="border-emerald-500/40 bg-emerald-500/15 text-[10px] font-bold text-emerald-700 dark:text-emerald-300"
+                    >
+                      {lastMergeConfirmation.totalMergedInSession}{" "}
+                      {lastMergeConfirmation.totalMergedInSession === 1
+                        ? "merge realizado"
+                        : "merges realizados"}
+                    </Badge>
+                  </div>
+                  <p className="mt-0.5 text-[11px] opacity-90">
+                    {lastMergeConfirmation.detail}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setLastMergeConfirmation(null)}
+                className="rounded p-0.5 text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300"
+                aria-label="Fechar confirmação"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+          )}
 
           {/* Abas de Entidade */}
           <div className="flex flex-wrap items-center gap-2 border-b border-slate-200/80 dark:border-slate-800 pb-3">
