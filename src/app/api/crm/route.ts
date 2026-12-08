@@ -71,9 +71,45 @@ export interface CrmEmpresa {
   updated_at?: string;
 }
 
+export type CrmMovimentoTipo = "ligacao" | "email" | "anotacao";
+
+export interface CrmMovimentoAnexo {
+  id: string;
+  nome: string;
+  tipo: string;
+  tamanho: number;
+  storage_path?: string;
+  url: string;
+}
+
+export interface CrmMovimento {
+  id: number | string;
+  tipo: CrmMovimentoTipo;
+  data_movimento: string; // YYYY-MM-DD
+  hora_movimento: string; // HH:MM
+  titulo: string;
+  descricao: string;
+  contato_id: string;
+  contato_nome: string;
+  empresa_nome: string;
+  oportunidade_id: string;
+  oportunidade_nome: string;
+  anexos: CrmMovimentoAnexo[];
+  criado_por: string;
+  created_at: string;
+  updated_at?: string;
+}
+
 const FALLBACK_CONTATO_TAG = "__crm_contato__";
 const FALLBACK_OPORTUNIDADE_TAG = "__crm_oportunidade__";
 const FALLBACK_EMPRESA_TAG = "__crm_empresa__";
+const FALLBACK_MOVIMENTO_TAG = "__crm_movimento__";
+
+const MOVIMENTO_TIPOS_VALIDOS: CrmMovimentoTipo[] = [
+  "ligacao",
+  "email",
+  "anotacao",
+];
 
 const STATUS_VALIDOS: OportunidadeStatus[] = [
   "Nutrição",
@@ -723,6 +759,159 @@ async function syncCampanhaLeadsIntoCrm(
   }
 }
 
+function parseMovimentoAnexos(raw: unknown): CrmMovimentoAnexo[] {
+  let list: unknown[] = [];
+  if (Array.isArray(raw)) {
+    list = raw;
+  } else if (typeof raw === "string" && raw.trim().startsWith("[")) {
+    try {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) list = parsed;
+    } catch {
+      list = [];
+    }
+  }
+  return list
+    .filter((item): item is Record<string, unknown> => !!item && typeof item === "object")
+    .map((item, idx) => ({
+      id: String(item.id || `anexo_${idx}`),
+      nome: String(item.nome || "documento"),
+      tipo: String(item.tipo || "application/octet-stream"),
+      tamanho: Number(item.tamanho) || 0,
+      storage_path: item.storage_path ? String(item.storage_path) : undefined,
+      url: String(item.url || ""),
+    }))
+    .filter((a) => !!a.url);
+}
+
+async function readMovimentos(): Promise<{
+  nativeTable: boolean;
+  items: CrmMovimento[];
+}> {
+  const supabase = getSupabaseAdmin();
+  const { data, error } = await supabase
+    .from("crm_movimentos")
+    .select("*")
+    .order("data_movimento", { ascending: false })
+    .order("created_at", { ascending: false });
+
+  if (!error) {
+    // Migrar automaticamente eventuais movimentos gravados na tabela de contingência
+    try {
+      const { data: fbRows } = await supabase
+        .from("cadastros")
+        .select("id, descricao, created_at")
+        .eq("nome", FALLBACK_MOVIMENTO_TAG)
+        .order("id", { ascending: true });
+
+      if (Array.isArray(fbRows) && fbRows.length > 0) {
+        for (const fb of fbRows) {
+          try {
+            const p = JSON.parse(String(fb.descricao || "{}"));
+            const tipo = MOVIMENTO_TIPOS_VALIDOS.includes(p.tipo)
+              ? (p.tipo as CrmMovimentoTipo)
+              : "anotacao";
+            const { data: ins } = await supabase
+              .from("crm_movimentos")
+              .insert({
+                tipo,
+                data_movimento: String(p.data_movimento || new Date().toISOString().slice(0, 10)),
+                hora_movimento: String(p.hora_movimento || ""),
+                titulo: String(p.titulo || ""),
+                descricao: String(p.descricao || ""),
+                contato_id: String(p.contato_id || ""),
+                contato_nome: String(p.contato_nome || ""),
+                empresa_nome: String(p.empresa_nome || ""),
+                oportunidade_id: String(p.oportunidade_id || ""),
+                oportunidade_nome: String(p.oportunidade_nome || ""),
+                anexos: parseMovimentoAnexos(p.anexos),
+                criado_por: String(p.criado_por || ""),
+                created_at: p.created_at || fb.created_at,
+              })
+              .select("*")
+              .single();
+            if (ins) {
+              (data as Record<string, unknown>[]).unshift(ins);
+            }
+            await supabase.from("cadastros").delete().eq("id", fb.id);
+          } catch {
+            // ignore malformed fallback row
+          }
+        }
+      }
+    } catch {
+      // ignore fallback check errors
+    }
+
+    const items: CrmMovimento[] = (data || []).map((r: Record<string, unknown>) => ({
+      id: r.id as number | string,
+      tipo: MOVIMENTO_TIPOS_VALIDOS.includes(r.tipo as CrmMovimentoTipo)
+        ? (r.tipo as CrmMovimentoTipo)
+        : "anotacao",
+      data_movimento: String(r.data_movimento || "").slice(0, 10),
+      hora_movimento: String(r.hora_movimento || ""),
+      titulo: String(r.titulo || ""),
+      descricao: String(r.descricao || ""),
+      contato_id: String(r.contato_id || ""),
+      contato_nome: String(r.contato_nome || ""),
+      empresa_nome: String(r.empresa_nome || ""),
+      oportunidade_id: String(r.oportunidade_id || ""),
+      oportunidade_nome: String(r.oportunidade_nome || ""),
+      anexos: parseMovimentoAnexos(r.anexos),
+      criado_por: String(r.criado_por || ""),
+      created_at: String(r.created_at || new Date().toISOString()),
+      updated_at: r.updated_at ? String(r.updated_at) : undefined,
+    }));
+    return { nativeTable: true, items };
+  }
+
+  if (!isMissingTableError(error)) {
+    throw new Error(error.message);
+  }
+
+  const { data: fbData } = await supabase
+    .from("cadastros")
+    .select("id, descricao, created_at")
+    .eq("nome", FALLBACK_MOVIMENTO_TAG)
+    .order("created_at", { ascending: false });
+
+  const items: CrmMovimento[] = [];
+  for (const row of fbData || []) {
+    try {
+      const p = JSON.parse(String(row.descricao || "{}"));
+      items.push({
+        id: `fb_${row.id}`,
+        tipo: MOVIMENTO_TIPOS_VALIDOS.includes(p.tipo)
+          ? (p.tipo as CrmMovimentoTipo)
+          : "anotacao",
+        data_movimento: String(p.data_movimento || "").slice(0, 10),
+        hora_movimento: String(p.hora_movimento || ""),
+        titulo: String(p.titulo || ""),
+        descricao: String(p.descricao || ""),
+        contato_id: String(p.contato_id || ""),
+        contato_nome: String(p.contato_nome || ""),
+        empresa_nome: String(p.empresa_nome || ""),
+        oportunidade_id: String(p.oportunidade_id || ""),
+        oportunidade_nome: String(p.oportunidade_nome || ""),
+        anexos: parseMovimentoAnexos(p.anexos),
+        criado_por: String(p.criado_por || ""),
+        created_at: String(p.created_at || row.created_at || new Date().toISOString()),
+        updated_at: p.updated_at ? String(p.updated_at) : undefined,
+      });
+    } catch {
+      // ignore
+    }
+  }
+
+  items.sort((a, b) => {
+    const cmp = b.data_movimento.localeCompare(a.data_movimento);
+    if (cmp !== 0) return cmp;
+    return b.created_at.localeCompare(a.created_at);
+  });
+
+  return { nativeTable: false, items };
+}
+
 function requireCrmAdmin(req: NextRequest) {
   const token = req.cookies.get(CRM_SESSION_COOKIE)?.value;
   const check = verifyCrmToken(token);
@@ -742,10 +931,11 @@ export async function GET(req: NextRequest) {
   }
 
   try {
-    const [contatosRes, oportunidadesRes, empresasRes] = await Promise.all([
+    const [contatosRes, oportunidadesRes, empresasRes, movimentosRes] = await Promise.all([
       readContatos(),
       readOportunidades(),
       readEmpresasCrm(),
+      readMovimentos(),
     ]);
 
     const syncedContatos = await syncCampanhaLeadsIntoCrm(
@@ -782,9 +972,11 @@ export async function GET(req: NextRequest) {
       contatosTableReady: contatosRes.nativeTable,
       oportunidadesTableReady: oportunidadesRes.nativeTable,
       empresasTableReady: empresasRes.nativeTable,
+      movimentosTableReady: movimentosRes.nativeTable,
       contatos: syncedContatos,
       oportunidades: oportunidadesRes.items,
       empresas: empresasRes.items,
+      movimentos: movimentosRes.items,
       empresasCadastradas,
       proximoNumeroOportunidade: maxNum + 1,
     });
@@ -1840,6 +2032,176 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    if (entity === "movimento") {
+      const id = body.id ? String(body.id).trim() : "";
+      const rawTipo = String(body.tipo || "").trim().toLowerCase() as CrmMovimentoTipo;
+      const tipo: CrmMovimentoTipo = MOVIMENTO_TIPOS_VALIDOS.includes(rawTipo)
+        ? rawTipo
+        : "anotacao";
+      const data_movimento = String(body.data_movimento || "").trim().slice(0, 10);
+      const hora_movimento = String(body.hora_movimento || "").trim().slice(0, 5);
+      const titulo = String(body.titulo || "").trim();
+      const descricao = String(body.descricao || "").trim();
+      const contato_id = String(body.contato_id || "").trim();
+      const contato_nome = String(body.contato_nome || "").trim();
+      const empresa_nome = String(body.empresa_nome || "").trim();
+      const oportunidade_id = String(body.oportunidade_id || "").trim();
+      const oportunidade_nome = String(body.oportunidade_nome || "").trim();
+      const anexos = tipo === "anotacao" ? parseMovimentoAnexos(body.anexos) : [];
+      const criado_por = String(
+        body.criado_por || adminUser.nome_completo || adminUser.usuario || "CRM"
+      ).trim();
+
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(data_movimento)) {
+        return NextResponse.json(
+          { success: false, error: "Informe uma data válida para o movimento." },
+          { status: 400 }
+        );
+      }
+
+      if (!contato_id) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: "Cada movimento deve ser associado a pelo menos um contato.",
+          },
+          { status: 400 }
+        );
+      }
+
+      const defaultTitle =
+        tipo === "ligacao"
+          ? `Ligação — ${contato_nome || "Contato"}`
+          : tipo === "email"
+          ? `E-mail — ${contato_nome || "Contato"}`
+          : `Anotação — ${contato_nome || "Contato"}`;
+
+      const payload = {
+        tipo,
+        data_movimento,
+        hora_movimento,
+        titulo: titulo || defaultTitle,
+        descricao,
+        contato_id,
+        contato_nome,
+        empresa_nome,
+        oportunidade_id,
+        oportunidade_nome,
+        anexos,
+        criado_por,
+        updated_at: nowIso,
+      };
+
+      if (id) {
+        if (id.startsWith("fb_")) {
+          const rawId = Number(id.replace("fb_", ""));
+          const { data: existingFb } = await supabase
+            .from("cadastros")
+            .select("descricao, created_at")
+            .eq("id", rawId)
+            .maybeSingle();
+          let prevCreated = nowIso;
+          try {
+            const prev = JSON.parse(String(existingFb?.descricao || "{}"));
+            if (prev.created_at) prevCreated = String(prev.created_at);
+          } catch {
+            // ignore
+          }
+          const fullPayload = { ...payload, created_at: prevCreated };
+          const { error: updErr } = await supabase
+            .from("cadastros")
+            .update({ descricao: JSON.stringify(fullPayload) })
+            .eq("id", rawId);
+          if (updErr) {
+            return NextResponse.json(
+              { success: false, error: updErr.message },
+              { status: 400 }
+            );
+          }
+          return NextResponse.json({
+            success: true,
+            item: { id, ...fullPayload },
+          });
+        }
+
+        const { data: updated, error: updErr } = await supabase
+          .from("crm_movimentos")
+          .update(payload)
+          .eq("id", id)
+          .select("*")
+          .single();
+
+        if (updErr) {
+          return NextResponse.json(
+            { success: false, error: updErr.message },
+            { status: 400 }
+          );
+        }
+        return NextResponse.json({
+          success: true,
+          item: {
+            ...updated,
+            anexos: parseMovimentoAnexos(updated.anexos),
+          },
+        });
+      }
+
+      // Criar novo movimento
+      const { data: inserted, error: insErr } = await supabase
+        .from("crm_movimentos")
+        .insert({ ...payload, created_at: nowIso })
+        .select("*")
+        .single();
+
+      if (!insErr && inserted) {
+        return NextResponse.json({
+          success: true,
+          item: {
+            ...inserted,
+            anexos: parseMovimentoAnexos(inserted.anexos),
+          },
+        });
+      }
+
+      if (insErr && !isMissingTableError(insErr)) {
+        return NextResponse.json(
+          { success: false, error: insErr.message },
+          { status: 400 }
+        );
+      }
+
+      // Fallback transparente em public.cadastros
+      const tenantId = await resolveFallbackTenantId();
+      const fullPayload = { ...payload, created_at: nowIso };
+      const { data: fbIns, error: fbErr } = await supabase
+        .from("cadastros")
+        .insert({
+          tenant_id: tenantId,
+          nome: FALLBACK_MOVIMENTO_TAG,
+          descricao: JSON.stringify(fullPayload),
+        })
+        .select("id")
+        .single();
+
+      if (fbErr || !fbIns) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: fbErr?.message || "Erro ao registrar movimento.",
+          },
+          { status: 400 }
+        );
+      }
+
+      return NextResponse.json({
+        success: true,
+        item: {
+          id: `fb_${fbIns.id}`,
+          ...fullPayload,
+        },
+      });
+    }
+
     return NextResponse.json(
       { success: false, error: "Entidade inválida." },
       { status: 400 }
@@ -1891,6 +2253,17 @@ export async function DELETE(req: NextRequest) {
         );
       }
       const { error } = await supabase.from(tableName).delete().eq("id", id);
+      if (error) {
+        return NextResponse.json(
+          { success: false, error: error.message },
+          { status: 400 }
+        );
+      }
+      return NextResponse.json({ success: true });
+    }
+
+    if (entity === "movimento") {
+      const { error } = await supabase.from("crm_movimentos").delete().eq("id", id);
       if (error) {
         return NextResponse.json(
           { success: false, error: error.message },

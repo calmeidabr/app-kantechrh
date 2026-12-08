@@ -67,6 +67,10 @@ import {
   CrmLimpezaSection,
   type CrmMergeAppliedEvent,
 } from "@/components/crm/crm-limpeza-section";
+import {
+  CrmMovimentosSection,
+  type CrmMovimentoItem,
+} from "@/components/crm/crm-movimentos-section";
 import { buildSearchIndex, runSmartSearch } from "@/lib/crm-search";
 import {
   findDuplicateContatos,
@@ -205,9 +209,28 @@ ALTER TABLE public."empresas_CRM" ADD COLUMN IF NOT EXISTS num_colaboradores INT
 ALTER TABLE public."empresas_CRM" ADD COLUMN IF NOT EXISTS faixa_colaboradores TEXT NOT NULL DEFAULT '';
 ALTER TABLE public."empresas_CRM" ADD COLUMN IF NOT EXISTS faturamento_anual NUMERIC(16, 2) NOT NULL DEFAULT 0;
 
+CREATE TABLE IF NOT EXISTS public.crm_movimentos (
+  id BIGSERIAL PRIMARY KEY,
+  tipo TEXT NOT NULL DEFAULT 'anotacao',
+  data_movimento DATE NOT NULL,
+  hora_movimento TEXT NOT NULL DEFAULT '',
+  titulo TEXT NOT NULL DEFAULT '',
+  descricao TEXT NOT NULL DEFAULT '',
+  contato_id TEXT NOT NULL,
+  contato_nome TEXT NOT NULL DEFAULT '',
+  empresa_nome TEXT NOT NULL DEFAULT '',
+  oportunidade_id TEXT NOT NULL DEFAULT '',
+  oportunidade_nome TEXT NOT NULL DEFAULT '',
+  anexos JSONB NOT NULL DEFAULT '[]'::jsonb,
+  criado_por TEXT NOT NULL DEFAULT '',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 ALTER TABLE public.contatos ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.oportunidades ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public."empresas_CRM" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.crm_movimentos ENABLE ROW LEVEL SECURITY;
 NOTIFY pgrst, 'reload schema';`;
 
 function formatPhoneBR(val: string): string {
@@ -299,6 +322,7 @@ export default function CrmKantechPage() {
   const [contatos, setContatos] = useState<CrmContato[]>([]);
   const [oportunidades, setOportunidades] = useState<CrmOportunidade[]>([]);
   const [empresasCrm, setEmpresasCrm] = useState<CrmEmpresaItem[]>([]);
+  const [movimentos, setMovimentos] = useState<CrmMovimentoItem[]>([]);
   const [empresasCadastradas, setEmpresasCadastradas] = useState<string[]>([]);
   const [proximoNumeroOp, setProximoNumeroOp] = useState<number>(1);
   const [nativeTablesReady, setNativeTablesReady] = useState<boolean>(true);
@@ -450,6 +474,7 @@ export default function CrmKantechPage() {
         Array.isArray(json.oportunidades) ? json.oportunidades : []
       );
       setEmpresasCrm(Array.isArray(json.empresas) ? json.empresas : []);
+      setMovimentos(Array.isArray(json.movimentos) ? json.movimentos : []);
       setEmpresasCadastradas(
         Array.isArray(json.empresasCadastradas) ? json.empresasCadastradas : []
       );
@@ -1214,8 +1239,8 @@ export default function CrmKantechPage() {
       id: "movimentos",
       label: "Movimentos",
       icon: <Activity className="h-4 w-4" />,
-      badge: "Em breve",
-      badgeVariant: "orange",
+      badge: String(movimentos.length),
+      badgeVariant: "blue",
     },
     {
       id: "limpeza",
@@ -2213,68 +2238,40 @@ export default function CrmKantechPage() {
         )}
 
         {/* =====================================================================
-            SESSÃO 5: MOVIMENTOS
+            SESSÃO 5: MOVIMENTOS (AGENDA DE LIGAÇÕES, E-MAILS E ANOTAÇÕES)
         ====================================================================== */}
         {activeTab === "movimentos" && (
-          <Card className="border-slate-200/80 dark:border-slate-800">
-            <CardHeader className="pb-3">
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                  <CardTitle className="text-base font-bold flex items-center gap-2">
-                    <Activity className="h-4 w-4 text-[#18345B] dark:text-blue-400" />
-                    Sessão de Movimentos
-                  </CardTitle>
-                  <CardDescription className="text-xs">
-                    Acompanhamento de movimentações, interações, follow-ups e histórico comercial.
-                  </CardDescription>
-                </div>
-                <CrmSessionSearchBar
-                  value={searchMovimentos}
-                  onChange={setSearchMovimentos}
-                  placeholder="Buscar movimentações, interações, follow-ups ou qualquer trecho..."
-                  totalCount={0}
-                  filteredCount={0}
-                  className="w-full sm:w-auto sm:min-w-[360px]"
-                />
-              </div>
-            </CardHeader>
-
-            <CardContent>
-              <div className="rounded-xl border border-dashed border-slate-200 dark:border-slate-800 p-8 text-center space-y-3">
-                <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#18345B]/10 text-[#18345B] dark:bg-blue-500/15 dark:text-blue-300">
-                  <Activity className="h-6 w-6" />
-                </div>
-                <div className="inline-flex items-center gap-1.5 rounded-full border border-[#ea580c]/30 bg-[#ea580c]/10 px-3 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#ea580c]">
-                  Próxima Etapa
-                </div>
-                <h2 className="text-base font-extrabold text-slate-900 dark:text-white">
-                  {searchMovimentos.trim()
-                    ? `Nenhum movimento encontrado para "${searchMovimentos}"`
-                    : "Histórico de Movimentos pronto para ativação"}
-                </h2>
-                <p className="mx-auto max-w-md text-xs text-slate-500 leading-relaxed">
-                  {searchMovimentos.trim()
-                    ? "Ainda não há movimentações registradas. Você pode pesquisar este mesmo termo em todas as outras sessões do CRM clicando abaixo."
-                    : "Esta área já está estruturada no menu do CRM com busca inteligente pronta para acompanharmos todas as movimentações, interações e follow-ups."}
-                </p>
-                {searchMovimentos.trim() && (
-                  <div className="pt-1">
-                    <Button
-                      size="sm"
-                      onClick={() => {
-                        setGlobalSearchQuery(searchMovimentos);
-                        setGlobalSearchOpen(true);
-                      }}
-                      className="bg-[#18345B] hover:bg-[#142C52] text-white text-xs font-bold"
-                    >
-                      <Search className="mr-1.5 h-3.5 w-3.5" />
-                      Buscar &ldquo;{searchMovimentos}&rdquo; em todo o CRM
-                    </Button>
-                  </div>
-                )}
-              </div>
-            </CardContent>
-          </Card>
+          <CrmMovimentosSection
+            movimentos={movimentos}
+            contatos={contatos}
+            oportunidades={oportunidades}
+            searchQuery={searchMovimentos}
+            onSearchQueryChange={setSearchMovimentos}
+            onOpenGlobalSearch={(q) => {
+              setGlobalSearchQuery(q);
+              setGlobalSearchOpen(true);
+            }}
+            onMovimentoSaved={(saved, isEdit) => {
+              setMovimentos((prev) =>
+                isEdit
+                  ? prev.map((m) =>
+                      String(m.id) === String(saved.id) ? saved : m
+                    )
+                  : [saved, ...prev]
+              );
+              setFeedbackMsg(
+                isEdit
+                  ? `Movimento "${saved.titulo}" atualizado com sucesso.`
+                  : `Movimento "${saved.titulo}" registrado na agenda.`
+              );
+            }}
+            onMovimentoDeleted={(deletedId) => {
+              setMovimentos((prev) =>
+                prev.filter((m) => String(m.id) !== String(deletedId))
+              );
+              setFeedbackMsg("Movimento excluído da agenda.");
+            }}
+          />
         )}
 
         {/* =====================================================================
