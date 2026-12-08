@@ -1601,6 +1601,237 @@ export async function POST(req: NextRequest) {
       });
     }
 
+    if (entity === "merge") {
+      const target = String(body.target || "").toLowerCase();
+      const masterId = body.master_id;
+      const duplicateIds: (string | number)[] = Array.isArray(body.duplicate_ids)
+        ? body.duplicate_ids.filter(
+            (id: unknown) =>
+              id !== null &&
+              id !== undefined &&
+              String(id).trim() !== "" &&
+              String(id) !== String(masterId)
+          )
+        : [];
+      const mergedData =
+        body.merged_data && typeof body.merged_data === "object"
+          ? (body.merged_data as Record<string, unknown>)
+          : {};
+
+      if (!masterId || duplicateIds.length === 0) {
+        return NextResponse.json(
+          {
+            success: false,
+            error:
+              "Informe o registro principal (master_id) e ao menos um registro duplicado para mesclar.",
+          },
+          { status: 400 }
+        );
+      }
+
+      if (target === "empresa") {
+        const tableName = await resolveEmpresasCrmTableName();
+        if (!tableName) {
+          return NextResponse.json(
+            { success: false, error: "Tabela empresas_CRM não encontrada." },
+            { status: 400 }
+          );
+        }
+
+        const contatosUnificados = normalizeContatosIds(mergedData.contatos_ids);
+        const updatePayload: Record<string, unknown> = {
+          cnpj: String(mergedData.cnpj ?? "").trim(),
+          razao_social: String(mergedData.razao_social ?? "").trim(),
+          nome_fantasia: String(mergedData.nome_fantasia ?? "").trim(),
+          situacao_cadastral: String(mergedData.situacao_cadastral ?? "").trim(),
+          porte: String(mergedData.porte ?? "").trim(),
+          atividade_principal: String(mergedData.atividade_principal ?? "").trim(),
+          cnae: String(mergedData.cnae ?? "").trim(),
+          site: String(mergedData.site ?? "").trim(),
+          email: String(mergedData.email ?? "").trim().toLowerCase(),
+          telefone: String(mergedData.telefone ?? "").trim(),
+          logradouro: String(mergedData.logradouro ?? "").trim(),
+          numero: String(mergedData.numero ?? "").trim(),
+          complemento: String(mergedData.complemento ?? "").trim(),
+          bairro: String(mergedData.bairro ?? "").trim(),
+          municipio: String(mergedData.municipio ?? "").trim(),
+          uf: String(mergedData.uf ?? "").trim().toUpperCase(),
+          cep: String(mergedData.cep ?? "").trim(),
+          data_abertura: String(mergedData.data_abertura ?? "").trim(),
+          capital_social: parseMoney(mergedData.capital_social),
+          num_colaboradores:
+            mergedData.num_colaboradores !== null &&
+            mergedData.num_colaboradores !== undefined &&
+            String(mergedData.num_colaboradores).trim() !== ""
+              ? Number(mergedData.num_colaboradores) || null
+              : null,
+          faixa_colaboradores: String(mergedData.faixa_colaboradores ?? "").trim(),
+          faturamento_anual: parseMoney(mergedData.faturamento_anual),
+          contatos_ids: contatosUnificados,
+          updated_at: nowIso,
+        };
+
+        const { error: updErr } = await supabase
+          .from(tableName)
+          .update(updatePayload)
+          .eq("id", masterId);
+        if (updErr) {
+          return NextResponse.json(
+            { success: false, error: updErr.message },
+            { status: 400 }
+          );
+        }
+
+        const { error: delErr } = await supabase
+          .from(tableName)
+          .delete()
+          .in("id", duplicateIds);
+        if (delErr) {
+          return NextResponse.json(
+            { success: false, error: delErr.message },
+            { status: 400 }
+          );
+        }
+
+        return NextResponse.json({
+          success: true,
+          target: "empresa",
+          master_id: masterId,
+          removed_count: duplicateIds.length,
+        });
+      }
+
+      if (target === "contato") {
+        const updatePayload: Record<string, unknown> = {
+          nome: String(mergedData.nome ?? "").trim() || "Contato",
+          sobrenome: String(mergedData.sobrenome ?? "").trim(),
+          email: String(mergedData.email ?? "").trim().toLowerCase(),
+          celular: String(mergedData.celular ?? "").trim(),
+          cargo_funcao: String(mergedData.cargo_funcao ?? "").trim(),
+          empresa: String(mergedData.empresa ?? "").trim(),
+          linkedin: String(mergedData.linkedin ?? "").trim(),
+          foto_url: String(mergedData.foto_url ?? "").trim(),
+          origem_contato:
+            String(mergedData.origem_contato ?? "").trim() || "Cadastro Geral",
+          updated_at: nowIso,
+        };
+
+        const { error: updErr } = await supabase
+          .from("contatos")
+          .update(updatePayload)
+          .eq("id", masterId);
+        if (updErr) {
+          return NextResponse.json(
+            { success: false, error: updErr.message },
+            { status: 400 }
+          );
+        }
+
+        // Reapontar referências em empresas_CRM.contatos_ids dos duplicados para o masterId
+        try {
+          const tableName = await resolveEmpresasCrmTableName();
+          if (tableName) {
+            const dupSet = new Set(duplicateIds.map((x) => String(x)));
+            const masterStr = String(masterId);
+            const { data: empsWithContacts } = await supabase
+              .from(tableName)
+              .select("id, contatos_ids")
+              .neq("contatos_ids", "[]");
+
+            for (const emp of empsWithContacts || []) {
+              const ids = normalizeContatosIds(emp.contatos_ids);
+              const hasDup = ids.some((cid) => dupSet.has(cid));
+              if (!hasDup) continue;
+              const nextIds = Array.from(
+                new Set(ids.map((cid) => (dupSet.has(cid) ? masterStr : cid)))
+              );
+              await supabase
+                .from(tableName)
+                .update({ contatos_ids: nextIds, updated_at: nowIso })
+                .eq("id", emp.id);
+            }
+          }
+        } catch {
+          // ignore non-critical sync errors
+        }
+
+        const { error: delErr } = await supabase
+          .from("contatos")
+          .delete()
+          .in("id", duplicateIds);
+        if (delErr) {
+          return NextResponse.json(
+            { success: false, error: delErr.message },
+            { status: 400 }
+          );
+        }
+
+        return NextResponse.json({
+          success: true,
+          target: "contato",
+          master_id: masterId,
+          removed_count: duplicateIds.length,
+        });
+      }
+
+      if (target === "oportunidade") {
+        const st = STATUS_VALIDOS.includes(
+          String(mergedData.status_atual) as OportunidadeStatus
+        )
+          ? String(mergedData.status_atual)
+          : "Nutrição";
+        const fech = FECHAMENTO_VALIDOS.includes(
+          String(mergedData.status_fechamento) as FechamentoResultado
+        )
+          ? String(mergedData.status_fechamento)
+          : "Em andamento";
+
+        const updatePayload: Record<string, unknown> = {
+          empresa: String(mergedData.empresa ?? "").trim(),
+          nome_oportunidade: String(mergedData.nome_oportunidade ?? "").trim(),
+          status_atual: st,
+          status_fechamento: fech,
+          valor_consultoria: parseMoney(mergedData.valor_consultoria),
+          valor_mensal: parseMoney(mergedData.valor_mensal),
+          updated_at: nowIso,
+        };
+
+        const { error: updErr } = await supabase
+          .from("oportunidades")
+          .update(updatePayload)
+          .eq("id", masterId);
+        if (updErr) {
+          return NextResponse.json(
+            { success: false, error: updErr.message },
+            { status: 400 }
+          );
+        }
+
+        const { error: delErr } = await supabase
+          .from("oportunidades")
+          .delete()
+          .in("id", duplicateIds);
+        if (delErr) {
+          return NextResponse.json(
+            { success: false, error: delErr.message },
+            { status: 400 }
+          );
+        }
+
+        return NextResponse.json({
+          success: true,
+          target: "oportunidade",
+          master_id: masterId,
+          removed_count: duplicateIds.length,
+        });
+      }
+
+      return NextResponse.json(
+        { success: false, error: "Tipo de merge inválido." },
+        { status: 400 }
+      );
+    }
+
     return NextResponse.json(
       { success: false, error: "Entidade inválida." },
       { status: 400 }

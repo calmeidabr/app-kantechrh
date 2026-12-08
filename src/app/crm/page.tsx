@@ -21,6 +21,7 @@ import {
   Edit3,
   ExternalLink,
   FileSpreadsheet,
+  GitMerge,
   Linkedin,
   Lock,
   LogOut,
@@ -62,7 +63,13 @@ import {
   CrmSessionSearchBar,
   CrmGlobalSearchModal,
 } from "@/components/crm/crm-smart-search";
+import { CrmLimpezaSection } from "@/components/crm/crm-limpeza-section";
 import { buildSearchIndex, runSmartSearch } from "@/lib/crm-search";
+import {
+  findDuplicateContatos,
+  findDuplicateEmpresas,
+  findDuplicateOportunidades,
+} from "@/lib/crm-dedup";
 
 interface CrmAdminUser {
   id: string;
@@ -272,9 +279,14 @@ export default function CrmKantechPage() {
   const [loginLoading, setLoginLoading] = useState(false);
   const [loginError, setLoginError] = useState<string | null>(null);
 
-  // Sessão ativa do CRM: Contatos | Oportunidades | Empresas | Campanhas | Movimentos
+  // Sessão ativa do CRM: Contatos | Oportunidades | Empresas | Campanhas | Movimentos | Limpeza
   const [activeTab, setActiveTab] = useState<
-    "contatos" | "oportunidades" | "empresas" | "campanhas" | "movimentos"
+    | "contatos"
+    | "oportunidades"
+    | "empresas"
+    | "campanhas"
+    | "movimentos"
+    | "limpeza"
   >("contatos");
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -700,6 +712,15 @@ export default function CrmKantechPage() {
     oportunidadesSearchIndex,
     empresasGlobalSearchIndex,
   ]);
+
+  // Contagem rápida de grupos de duplicados para badge no menu lateral
+  const totalGruposDuplicados = useMemo(
+    () =>
+      findDuplicateEmpresas(empresasCrm).length +
+      findDuplicateContatos(contatos).length +
+      findDuplicateOportunidades(oportunidades).length,
+    [empresasCrm, contatos, oportunidades]
+  );
 
   // KPIs do CRM
   const kpis = useMemo(() => {
@@ -1146,7 +1167,13 @@ export default function CrmKantechPage() {
 
   // AMBIENTE AUTENTICADO DO CRM (Estrutura de Menus idêntica ao App Principal)
   const navItems: {
-    id: "contatos" | "oportunidades" | "empresas" | "campanhas" | "movimentos";
+    id:
+      | "contatos"
+      | "oportunidades"
+      | "empresas"
+      | "campanhas"
+      | "movimentos"
+      | "limpeza";
     label: string;
     icon: React.ReactNode;
     badge?: string;
@@ -1186,6 +1213,14 @@ export default function CrmKantechPage() {
       icon: <Activity className="h-4 w-4" />,
       badge: "Em breve",
       badgeVariant: "orange",
+    },
+    {
+      id: "limpeza",
+      label: "Limpeza de Dados",
+      icon: <GitMerge className="h-4 w-4" />,
+      badge:
+        totalGruposDuplicados > 0 ? String(totalGruposDuplicados) : "OK",
+      badgeVariant: totalGruposDuplicados > 0 ? "orange" : "emerald",
     },
   ];
 
@@ -1324,6 +1359,8 @@ export default function CrmKantechPage() {
       ? "Empresas"
       : activeTab === "campanhas"
       ? "Campanhas"
+      : activeTab === "limpeza"
+      ? "Limpeza de Dados"
       : "Movimentos";
 
   return (
@@ -2235,6 +2272,26 @@ export default function CrmKantechPage() {
               </div>
             </CardContent>
           </Card>
+        )}
+
+        {/* =====================================================================
+            SESSÃO 6: LIMPEZA DE DADOS (BUSCA E MERGE DE DUPLICADOS)
+        ====================================================================== */}
+        {activeTab === "limpeza" && (
+          <CrmLimpezaSection
+            empresas={empresasCrm}
+            contatos={contatos}
+            oportunidades={oportunidades}
+            onReload={loadCrmData}
+            onFeedback={(msg) => {
+              setErrorMsg(null);
+              setFeedbackMsg(msg);
+            }}
+            onError={(msg) => {
+              setFeedbackMsg(null);
+              setErrorMsg(msg);
+            }}
+          />
         )}
       </main>
       </div>
