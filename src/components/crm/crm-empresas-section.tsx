@@ -2,8 +2,8 @@
 
 import React, { useState, useMemo, useDeferredValue, useEffect } from "react";
 import {
-  ArrowDownZA,
-  ArrowUpAZ,
+  ArrowDown,
+  ArrowUp,
   ArrowUpDown,
   Building2,
   Check,
@@ -601,23 +601,21 @@ export function CrmEmpresasSection({
           </div>
 
           <div className="pt-2 flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-2 flex-1 min-w-[260px]">
-              <CrmSessionSearchBar
-                value={search}
-                onChange={(next) => {
-                  setSearch(next);
-                  setVisibleCount(20);
-                  onSearchChange?.(next);
-                }}
-                placeholder="Buscar qualquer trecho: nome, CNPJ, CNAE, cidade, UF, e-mail, faturamento, colaboradores..."
-                totalCount={empresas.length}
-                filteredCount={empresasFiltradas.length}
-                className="w-full max-w-xl"
-              />
-              <Button
+            <CrmSessionSearchBar
+              value={search}
+              onChange={(next) => {
+                setSearch(next);
+                setVisibleCount(20);
+                onSearchChange?.(next);
+              }}
+              placeholder="Buscar qualquer trecho: nome, CNPJ, CNAE, cidade, UF, e-mail, faturamento, colaboradores..."
+              totalCount={empresas.length}
+              filteredCount={empresasFiltradas.length}
+              className="w-full max-w-xl"
+            />
+            <div className="flex items-center gap-3">
+              <button
                 type="button"
-                variant={sortOrder === "padrao" ? "outline" : "default"}
-                size="sm"
                 onClick={() => {
                   setSortOrder((prev) =>
                     prev === "padrao" ? "az" : prev === "az" ? "za" : "padrao"
@@ -626,35 +624,31 @@ export function CrmEmpresasSection({
                 }}
                 title={
                   sortOrder === "padrao"
-                    ? "Classificar empresas de A a Z"
+                    ? "Classificar empresas por nome (A–Z)"
                     : sortOrder === "az"
                     ? "Ordenado de A a Z (clique para Z a A)"
                     : "Ordenado de Z a A (clique para ordem padrão)"
                 }
-                className={`h-9 gap-1.5 text-xs font-semibold shrink-0 ${
+                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-bold uppercase tracking-wide transition-colors ${
                   sortOrder !== "padrao"
-                    ? "bg-[#18345B] hover:bg-[#142C52] text-white dark:bg-blue-600 dark:hover:bg-blue-700"
-                    : ""
+                    ? "border-[#18345B]/30 bg-[#18345B]/10 text-[#18345B] dark:border-blue-500/40 dark:bg-blue-500/20 dark:text-blue-300"
+                    : "border-slate-200 bg-slate-50 text-slate-600 hover:border-slate-300 hover:text-slate-900 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300"
                 }`}
               >
+                <span>Nome</span>
                 {sortOrder === "az" ? (
-                  <ArrowUpAZ className="h-3.5 w-3.5" />
+                  <ArrowDown className="h-3.5 w-3.5" />
                 ) : sortOrder === "za" ? (
-                  <ArrowDownZA className="h-3.5 w-3.5" />
+                  <ArrowUp className="h-3.5 w-3.5" />
                 ) : (
-                  <ArrowUpDown className="h-3.5 w-3.5" />
+                  <ArrowUpDown className="h-3.5 w-3.5 text-slate-400" />
                 )}
-                {sortOrder === "az"
-                  ? "A–Z"
-                  : sortOrder === "za"
-                  ? "Z–A"
-                  : "Ordenar A–Z"}
-              </Button>
+              </button>
+              <span className="text-xs text-slate-500">
+                Exibindo <strong>{Math.min(visibleCount, empresasFiltradas.length)}</strong> de{" "}
+                <strong>{empresasFiltradas.length}</strong> empresa(s)
+              </span>
             </div>
-            <span className="text-xs text-slate-500">
-              Exibindo <strong>{Math.min(visibleCount, empresasFiltradas.length)}</strong> de{" "}
-              <strong>{empresasFiltradas.length}</strong> empresa(s)
-            </span>
           </div>
         </CardHeader>
 

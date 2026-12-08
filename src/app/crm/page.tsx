@@ -9,8 +9,8 @@ import React, {
 } from "react";
 import {
   Activity,
-  ArrowDownZA,
-  ArrowUpAZ,
+  ArrowDown,
+  ArrowUp,
   ArrowUpDown,
   Briefcase,
   Building2,
@@ -1766,42 +1766,6 @@ export default function CrmKantechPage() {
                       </option>
                     ))}
                   </select>
-
-                  <Button
-                    type="button"
-                    variant={sortContatos === "padrao" ? "outline" : "default"}
-                    size="sm"
-                    onClick={() =>
-                      setSortContatos((prev) =>
-                        prev === "padrao" ? "az" : prev === "az" ? "za" : "padrao"
-                      )
-                    }
-                    title={
-                      sortContatos === "padrao"
-                        ? "Classificar contatos de A a Z"
-                        : sortContatos === "az"
-                        ? "Ordenado de A a Z (clique para Z a A)"
-                        : "Ordenado de Z a A (clique para ordem padrão)"
-                    }
-                    className={`h-9 gap-1.5 text-xs font-semibold ${
-                      sortContatos !== "padrao"
-                        ? "bg-[#18345B] hover:bg-[#142C52] text-white dark:bg-blue-600 dark:hover:bg-blue-700"
-                        : ""
-                    }`}
-                  >
-                    {sortContatos === "az" ? (
-                      <ArrowUpAZ className="h-3.5 w-3.5" />
-                    ) : sortContatos === "za" ? (
-                      <ArrowDownZA className="h-3.5 w-3.5" />
-                    ) : (
-                      <ArrowUpDown className="h-3.5 w-3.5" />
-                    )}
-                    {sortContatos === "az"
-                      ? "A–Z"
-                      : sortContatos === "za"
-                      ? "Z–A"
-                      : "Ordenar A–Z"}
-                  </Button>
                 </div>
               </div>
             </CardHeader>
@@ -1811,7 +1775,49 @@ export default function CrmKantechPage() {
                 <table className="w-full text-left text-xs">
                   <thead className="bg-slate-50 dark:bg-slate-900/80 text-[11px] font-semibold uppercase text-slate-500">
                     <tr>
-                      <th className="px-3.5 py-2.5">Nome &amp; Sobrenome</th>
+                      <th className="px-3.5 py-2.5">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setSortContatos((prev) =>
+                              prev === "padrao"
+                                ? "az"
+                                : prev === "az"
+                                ? "za"
+                                : "padrao"
+                            )
+                          }
+                          title={
+                            sortContatos === "padrao"
+                              ? "Classificar por nome (A–Z)"
+                              : sortContatos === "az"
+                              ? "Ordenado de A a Z (clique para Z a A)"
+                              : "Ordenado de Z a A (clique para ordem padrão)"
+                          }
+                          className={`inline-flex cursor-pointer items-center gap-1.5 uppercase tracking-wide transition-colors hover:text-[#18345B] dark:hover:text-blue-400 ${
+                            sortContatos !== "padrao"
+                              ? "text-[#18345B] dark:text-blue-400 font-bold"
+                              : ""
+                          }`}
+                        >
+                          <span>Nome &amp; Sobrenome</span>
+                          <span
+                            className={`inline-flex h-5 w-5 items-center justify-center rounded-md transition-colors ${
+                              sortContatos !== "padrao"
+                                ? "bg-[#18345B]/10 text-[#18345B] dark:bg-blue-500/20 dark:text-blue-300"
+                                : "text-slate-400"
+                            }`}
+                          >
+                            {sortContatos === "az" ? (
+                              <ArrowDown className="h-3.5 w-3.5" />
+                            ) : sortContatos === "za" ? (
+                              <ArrowUp className="h-3.5 w-3.5" />
+                            ) : (
+                              <ArrowUpDown className="h-3.5 w-3.5" />
+                            )}
+                          </span>
+                        </button>
+                      </th>
                       <th className="px-3 py-2.5">Contato (E-mail / Celular)</th>
                       <th className="px-3 py-2.5">Cargo / Função</th>
                       <th className="px-3 py-2.5">Empresa</th>
