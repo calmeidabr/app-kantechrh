@@ -24,6 +24,7 @@ import {
   Lightbulb,
   Waves,
   Target,
+  Download,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -37,6 +38,7 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { KanTrianglesSvg } from "@/components/kan-triangles-svg";
 import { TalentProcessosButton } from "@/components/talent-processos-button";
+import { openEquipePdfPrintWindow } from "@/lib/equipe-pdf";
 import {
   EMPRESAS_TENANT,
   DEPARTAMENTOS_OPCOES,
@@ -1655,7 +1657,7 @@ export function EquipesView({
                 ============================================================ */}
                 {isTriOpen && (
                   <div className="border-t border-slate-200/80 dark:border-slate-800 bg-white dark:bg-[#0d111d] p-3.5 sm:p-6 space-y-4">
-                    <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                       <div>
                         <h4 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
                           <Triangle className="h-4 w-4 text-[#ea580c]" />
@@ -1665,12 +1667,74 @@ export function EquipesView({
                           Projeção gráfica dos integrantes. A esfera preta indica o KAN de cada membro.
                         </p>
                       </div>
-                      <Badge variant="purple">
-                        {triangleMembersInput.length} Membros Projetados
-                      </Badge>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Badge variant="purple">
+                          {triangleMembersInput.length} Membros Projetados
+                        </Badge>
+                        {equipeMembrosTalentos.length > 0 && (
+                          <Button
+                            type="button"
+                            variant="orange"
+                            size="sm"
+                            onClick={() => {
+                              const svgHtml =
+                                document
+                                  .getElementById(`kan-tri-svg-${eq.id}`)
+                                  ?.querySelector("svg")?.outerHTML || "";
+                              openEquipePdfPrintWindow({
+                                equipeNome: eq.nome,
+                                departamento: eq.departamento,
+                                membros: equipeMembrosTalentos.map((m) => {
+                                  const d = getDiagForMember(m.nome);
+                                  const isLider = Boolean(
+                                    eq.membros.find(
+                                      (em) =>
+                                        em.nome.trim().toLowerCase() ===
+                                        m.nome.trim().toLowerCase()
+                                    )?.lider
+                                  );
+                                  return {
+                                    nome: m.nome,
+                                    cargo: m.cargo || "Integrante",
+                                    avatar: m.avatar,
+                                    isLider,
+                                    perfilPredominante:
+                                      d?.perfil_predominante ||
+                                      m.perfil_dominante ||
+                                      `${m.perfis_lista.join(", ")} • ${m.categorias_lista.join(", ")}`,
+                                    kanNome: d?.kan_nome || m.kan_nome || "—",
+                                    forcas:
+                                      d?.forcas ||
+                                      getIndicador(m, "Fortaleza") ||
+                                      getIndicador(m, "Força") ||
+                                      "Liderança, execução estruturada e visão analítica",
+                                    contexto:
+                                      d?.contexto ||
+                                      m.qualidades_lista.slice(0, 3).join(", "),
+                                    riscoPrior:
+                                      d?.risco_prior ||
+                                      getIndicador(m, "Risco") ||
+                                      "—",
+                                    scoresEixos:
+                                      d?.score_eixos || calcularScoresEixos(m),
+                                  };
+                                }),
+                                eixosOrdem: EIXOS_COMPORTAMENTAIS,
+                                triangleSvgHtml: svgHtml,
+                              });
+                            }}
+                            className="gap-2 font-bold shadow-xs text-xs h-9"
+                          >
+                            <Download className="h-4 w-4 shrink-0" />
+                            <span>Baixar Análise da Equipe PDF</span>
+                          </Button>
+                        )}
+                      </div>
                     </div>
 
-                    <KanTrianglesSvg membros={triangleMembersInput} />
+                    <div id={`kan-tri-svg-${eq.id}`}>
+                      <KanTrianglesSvg membros={triangleMembersInput} />
+                    </div>
 
                     {/* ===========================================================
                         1. RESUMO DO PERFIL DOS INTEGRANTES (Estilo Painel de Controle / Fundo Branco Claro)

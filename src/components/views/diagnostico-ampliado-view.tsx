@@ -34,6 +34,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { KanTrianglesSvg } from "@/components/kan-triangles-svg";
 import { TalentEquipesButton } from "@/components/talent-equipes-button";
 import { TalentProcessosButton } from "@/components/talent-processos-button";
+import { openEquipePdfPrintWindow } from "@/lib/equipe-pdf";
 
 export interface DiagnosticoAmpliadoResponse {
   nome: string;
@@ -264,6 +265,7 @@ export function DiagnosticoAmpliadoView({
   const [openRankingSkillsEquipe, setOpenRankingSkillsEquipe] = useState(false);
   const [toastShareMsg, setToastShareMsg] = useState<string | null>(null);
   const [isSharingPdf, setIsSharingPdf] = useState(false);
+  const equipeTriSvgRef = React.useRef<HTMLDivElement | null>(null);
 
   // Fetch individual diagnosis when in individual mode
   useEffect(() => {
@@ -865,6 +867,60 @@ export function DiagnosticoAmpliadoView({
     `;
   };
 
+  const handleBaixarEquipePdf = () => {
+    if (!selectedEquipeObj || equipeMembrosTalentos.length === 0) return;
+
+    const mapSk: Record<string, { pts: number; count: number }> = {};
+    for (const m of equipeMembrosTalentos) {
+      const d = diagEquipeMap[m.nome];
+      for (const [sk, pts] of d?.sorted_skills || []) {
+        if (pts > 0) {
+          if (!mapSk[sk]) mapSk[sk] = { pts: 0, count: 0 };
+          mapSk[sk].pts += pts;
+          mapSk[sk].count += 1;
+        }
+      }
+    }
+    const softSkills = Object.entries(mapSk)
+      .sort((a, b) => b[1].pts - a[1].pts)
+      .slice(0, 15)
+      .map(([nome, info]) => ({
+        nome,
+        pontos: info.pts,
+        membrosCount: info.count,
+        totalMembros: equipeMembrosTalentos.length,
+      }));
+
+    const triangleSvgHtml =
+      equipeTriSvgRef.current?.querySelector("svg")?.outerHTML || "";
+
+    openEquipePdfPrintWindow({
+      equipeNome: selectedEquipeObj.nome,
+      departamento: selectedEquipeObj.departamento,
+      membros: equipeMembrosTalentos.map((m) => {
+        const d = diagEquipeMap[m.nome];
+        const isLider = Boolean(
+          selectedEquipeObj.membros.find((em) => em.nome === m.nome)?.lider
+        );
+        return {
+          nome: m.nome,
+          cargo: m.cargo || "Integrante",
+          avatar: m.avatar,
+          isLider,
+          perfilPredominante: d?.perfil_predominante || m.perfil_dominante || "—",
+          kanNome: d?.kan_nome || m.kan_nome || "—",
+          forcas: d?.forcas || "—",
+          contexto: d?.contexto || "—",
+          riscoPrior: d?.risco_prior || "—",
+          scoresEixos: d?.score_eixos || m.scores_eixos || {},
+        };
+      }),
+      eixosOrdem: EIXOS_RESUMO_ORDEM,
+      triangleSvgHtml,
+      softSkills,
+    });
+  };
+
   const handleBaixarDiagnosticoPdf = () => {
     if (!diagInd) return;
     const printWin = window.open("", "_blank", "width=1024,height=900");
@@ -1258,9 +1314,9 @@ export function DiagnosticoAmpliadoView({
           </div>
         ) : (
         <div className="space-y-6">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <h3 className="flex items-center gap-2 text-lg font-bold text-slate-900 dark:text-white">
-              <Users className="h-5 w-5 text-[#ea580c]" />
+              <Users className="h-5 w-5 text-[#ea580c] shrink-0" />
               <span>
                 Diagnóstico Comparativo da Equipe:{" "}
                 <strong className="text-[#ea580c]">
@@ -1268,11 +1324,25 @@ export function DiagnosticoAmpliadoView({
                 </strong>
               </span>
             </h3>
-            {loadingEquipe && (
-              <span className="text-xs text-slate-400 animate-pulse">
-                Calculando matrizes da equipe...
-              </span>
-            )}
+            <div className="flex flex-wrap items-center gap-2">
+              {loadingEquipe && (
+                <span className="text-xs text-slate-400 animate-pulse">
+                  Calculando matrizes da equipe...
+                </span>
+              )}
+              {!loadingEquipe && equipeMembrosTalentos.length > 0 && (
+                <Button
+                  type="button"
+                  variant="orange"
+                  size="sm"
+                  onClick={handleBaixarEquipePdf}
+                  className="flex-1 sm:flex-none gap-2 font-bold shadow-xs text-xs h-9 justify-center"
+                >
+                  <Download className="h-4 w-4 shrink-0" />
+                  <span>Baixar Análise da Equipe PDF</span>
+                </Button>
+              )}
+            </div>
           </div>
 
           {/* 1. PERFIL COMPORTAMENTAL DA EQUIPE (Estilo Resumo do Diagnóstico Ampliado — Fundo Branco no Modo Claro) */}
@@ -1738,15 +1808,17 @@ export function DiagnosticoAmpliadoView({
                 </CardDescription>
               </CardHeader>
               <CardContent>
-                <KanTrianglesSvg
-                  membros={equipeMembrosTalentos.map((m) => ({
-                    nome: m.nome,
-                    vertices: m.vertices_triangulo,
-                    isLider: selectedEquipeObj.membros.find(
-                      (em) => em.nome === m.nome
-                    )?.lider,
-                  }))}
-                />
+                <div ref={equipeTriSvgRef}>
+                  <KanTrianglesSvg
+                    membros={equipeMembrosTalentos.map((m) => ({
+                      nome: m.nome,
+                      vertices: m.vertices_triangulo,
+                      isLider: selectedEquipeObj.membros.find(
+                        (em) => em.nome === m.nome
+                      )?.lider,
+                    }))}
+                  />
+                </div>
               </CardContent>
             </Card>
           </div>
