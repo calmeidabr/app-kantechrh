@@ -34,7 +34,10 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { KanTrianglesSvg } from "@/components/kan-triangles-svg";
 import { TalentEquipesButton } from "@/components/talent-equipes-button";
 import { TalentProcessosButton } from "@/components/talent-processos-button";
-import { openEquipePdfPrintWindow } from "@/lib/equipe-pdf";
+import {
+  openEquipePdfPrintWindow,
+  type EquipePdfHarmonia,
+} from "@/lib/equipe-pdf";
 
 export interface DiagnosticoAmpliadoResponse {
   nome: string;
@@ -253,6 +256,9 @@ export function DiagnosticoAmpliadoView({
   const [diagEquipeMap, setDiagEquipeMap] = useState<
     Record<string, DiagnosticoAmpliadoResponse>
   >({});
+  const [harmoniaEquipe, setHarmoniaEquipe] = useState<EquipePdfHarmonia | null>(
+    null
+  );
   const [loadingEquipe, setLoadingEquipe] = useState<boolean>(false);
 
   // Expanders state
@@ -349,6 +355,42 @@ export function DiagnosticoAmpliadoView({
     setLoadingEquipe(true);
 
     const nomesParam = equipeMembrosTalentos.map((m) => m.nome).join("||");
+    setHarmoniaEquipe(null);
+
+    if (equipeMembrosTalentos.length >= 2) {
+      fetch("/api/calculos", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "calcular-harmonia-equipe",
+          payload: {
+            membros: equipeMembrosTalentos.map((t) => ({
+              id: t.id,
+              nome: t.nome,
+              kan_nome: t.kan_nome,
+              vertices_triangulo: t.vertices_triangulo,
+              scores_eixos: t.scores_eixos,
+            })),
+          },
+        }),
+      })
+        .then((r) => r.json())
+        .then((res) => {
+          if (!cancelled && res?.success && res?.result) {
+            setHarmoniaEquipe({
+              totalPts: res.result.totalPts,
+              maxPts: res.result.maxPts,
+              scorePct: res.result.scorePct,
+              faixa: res.result.faixa,
+              classificacao: res.result.classificacao,
+              criterios: res.result.criterios,
+              alertas: res.result.alertas,
+            });
+          }
+        })
+        .catch(() => {});
+    }
+
     fetch(`/api/diagnostico-ampliado?nomes=${encodeURIComponent(nomesParam)}`)
       .then((res) => res.json())
       .then((data) => {
@@ -918,6 +960,7 @@ export function DiagnosticoAmpliadoView({
       eixosOrdem: EIXOS_RESUMO_ORDEM,
       triangleSvgHtml,
       softSkills,
+      harmonia: harmoniaEquipe || undefined,
     });
   };
 

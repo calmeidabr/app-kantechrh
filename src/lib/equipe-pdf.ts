@@ -19,11 +19,21 @@ export interface EquipePdfSoftSkill {
 }
 
 export interface EquipePdfHarmonia {
-  scoreGeral: number;
-  faixaLabel: string;
-  faixaCor?: string;
-  criterios?: Array<{ nome: string; valor: number; descricao?: string }>;
-  alertas?: string[];
+  totalPts: number;
+  maxPts: number;
+  scorePct: number;
+  faixa: "Baixa" | "Média" | "Alta";
+  classificacao?: string;
+  criterios?: Array<{
+    titulo: string;
+    nota: string;
+    pts?: number;
+    sub?: string;
+  }>;
+  alertas?: Array<{
+    severidade?: "critico" | "atencao";
+    texto: string;
+  }>;
 }
 
 export interface EquipePdfParams {
@@ -184,29 +194,72 @@ export function buildEquipePdfBodyHtml(params: EquipePdfParams): string {
     )
     .join("");
 
-  // 3. Harmonia (se fornecida)
+  // 3. Harmonia (Score Oficial + 5 Critérios + Alertas)
   const harmoniaHtml = harmonia
-    ? `
+    ? (() => {
+        const faixaColor =
+          harmonia.faixa === "Alta"
+            ? "#059669"
+            : harmonia.faixa === "Média"
+            ? "#ea580c"
+            : "#dc2626";
+        const faixaBg =
+          harmonia.faixa === "Alta"
+            ? "#d1fae5"
+            : harmonia.faixa === "Média"
+            ? "#ffedd5"
+            : "#fee2e2";
+        const barPct = Math.min(100, Math.max(0, Math.round(harmonia.scorePct || 0)));
+
+        return `
     <div class="avoid-break" style="margin-top:20px;">
       <h2 style="font-size:14px;font-weight:800;letter-spacing:0.6px;text-transform:uppercase;color:#0f172a;margin:0 0 10px 0;">
         SCORE E ANÁLISE DE HARMONIA DA EQUIPE
       </h2>
       <div style="border:1.5px solid #fb923c;border-radius:12px;padding:14px 16px;background:#ffffff;">
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-bottom:10px;">
           <div>
-            <div style="font-size:11px;font-weight:700;text-transform:uppercase;color:#64748b;">Índice Geral de Harmonia</div>
-            <div style="font-size:24px;font-weight:800;color:${esc(harmonia.faixaCor || "#ea580c")};">${harmonia.scoreGeral}% <span style="font-size:12px;font-weight:700;">— ${esc(harmonia.faixaLabel)}</span></div>
+            <div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:0.6px;color:#64748b;">
+              Score Oficial de Harmonia da Equipe
+            </div>
+            <div style="display:flex;align-items:baseline;gap:8px;margin-top:2px;">
+              <span style="font-size:26px;font-weight:800;color:${faixaColor};">${harmonia.scorePct}%</span>
+              <span style="font-size:12px;font-weight:700;color:#475569;">(${harmonia.totalPts} / ${harmonia.maxPts} pts)</span>
+              <span style="background:${faixaBg};color:${faixaColor};border:1px solid ${faixaColor}40;border-radius:999px;padding:2px 10px;font-size:10.5px;font-weight:800;">
+                Harmonia ${esc(harmonia.faixa)}
+              </span>
+            </div>
+            ${
+              harmonia.classificacao
+                ? `<div style="margin-top:3px;font-size:11px;color:#475569;font-weight:500;">${esc(harmonia.classificacao)}</div>`
+                : ""
+            }
+          </div>
+          <div style="width:180px;">
+            <div style="height:9px;width:100%;background:#e2e8f0;border-radius:999px;overflow:hidden;">
+              <div style="height:100%;width:${barPct}%;background:${faixaColor};border-radius:999px;"></div>
+            </div>
+            <div style="display:flex;justify-content:space-between;margin-top:3px;font-size:9px;color:#94a3b8;font-weight:600;">
+              <span>0%</span>
+              <span>50%</span>
+              <span>100%</span>
+            </div>
           </div>
         </div>
         ${
           harmonia.criterios && harmonia.criterios.length > 0
-            ? `<div style="display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-top:8px;">
+            ? `<div style="display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-top:10px;">
                 ${harmonia.criterios
                   .map(
                     (c) => `
-                  <div style="border:1px solid #e2e8f0;border-radius:8px;padding:8px;background:#f8fafc;text-align:center;">
-                    <div style="font-size:10px;font-weight:700;color:#475569;">${esc(c.nome)}</div>
-                    <div style="font-size:15px;font-weight:800;color:#18345B;margin-top:2px;">${c.valor}%</div>
+                  <div style="border:1px solid #e2e8f0;border-radius:8px;padding:8px 6px;background:#f8fafc;text-align:center;">
+                    <div style="font-size:9.5px;font-weight:700;color:#475569;line-height:1.25;">${esc(c.titulo)}</div>
+                    <div style="font-size:14px;font-weight:800;color:#18345B;margin-top:4px;">${esc(c.nota)}</div>
+                    ${
+                      c.sub
+                        ? `<div style="font-size:9px;color:#64748b;margin-top:3px;line-height:1.25;">${esc(c.sub)}</div>`
+                        : ""
+                    }
                   </div>
                 `
                   )
@@ -217,16 +270,24 @@ export function buildEquipePdfBodyHtml(params: EquipePdfParams): string {
         ${
           harmonia.alertas && harmonia.alertas.length > 0
             ? `<div style="margin-top:10px;padding:8px 12px;border-radius:8px;background:#fff7ed;border:1px solid #fed7aa;font-size:11px;color:#9a3412;">
-                <strong>Pontos de Atenção:</strong>
+                <strong>Pontos de Atenção / Sobreposição:</strong>
                 <ul style="margin:4px 0 0 16px;padding:0;">
-                  ${harmonia.alertas.map((a) => `<li style="margin-bottom:2px;">${esc(a)}</li>`).join("")}
+                  ${harmonia.alertas
+                    .map(
+                      (a) =>
+                        `<li style="margin-bottom:2px;${
+                          a.severidade === "critico" ? "color:#b91c1c;font-weight:600;" : ""
+                        }">${esc(a.texto)}</li>`
+                    )
+                    .join("")}
                 </ul>
               </div>`
             : ""
         }
       </div>
     </div>
-    `
+    `;
+      })()
     : "";
 
   // 4. Ranking de Soft Skills da Equipe (se disponível)

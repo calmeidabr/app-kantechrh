@@ -1681,6 +1681,11 @@ export function EquipesView({
                                 document
                                   .getElementById(`kan-tri-svg-${eq.id}`)
                                   ?.querySelector("svg")?.outerHTML || "";
+                              const eqHarmKeyPdf = `${eq.id}::${equipeMembrosTalentos
+                                .map((t) => t.id)
+                                .sort()
+                                .join(",")}`;
+                              const harmPdf = harmoniaEquipeMap[eqHarmKeyPdf];
                               openEquipePdfPrintWindow({
                                 equipeNome: eq.nome,
                                 departamento: eq.departamento,
@@ -1721,6 +1726,17 @@ export function EquipesView({
                                 }),
                                 eixosOrdem: EIXOS_COMPORTAMENTAIS,
                                 triangleSvgHtml: svgHtml,
+                                harmonia: harmPdf
+                                  ? {
+                                      totalPts: harmPdf.totalPts,
+                                      maxPts: harmPdf.maxPts,
+                                      scorePct: harmPdf.scorePct,
+                                      faixa: harmPdf.faixa,
+                                      classificacao: harmPdf.classificacao,
+                                      criterios: harmPdf.criterios,
+                                      alertas: harmPdf.alertas,
+                                    }
+                                  : undefined,
                               });
                             }}
                             className="gap-2 font-bold shadow-xs text-xs h-9"
