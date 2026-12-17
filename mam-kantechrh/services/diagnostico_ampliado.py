@@ -665,6 +665,48 @@ def calcular_diagnostico_ampliado_membro(
             max_cat_score = total_c
             cat_top = cat
 
+    # Regra oficial unificada: priorizar Perfil e Categoria do cálculo clássico
+    # persistido em mapas_salvos_valores (ou calculado via services.perfil)
+    def _canonical_match(raw_str: str, valid_list: List[str]) -> str:
+        if not raw_str:
+            return ""
+        tokens = [t.strip() for t in re.split(r"[,;/]+", raw_str) if t.strip()]
+        for tok in tokens:
+            t_norm = normalizar_termo(tok)
+            for item in valid_list:
+                if normalizar_termo(item) == t_norm:
+                    return item
+        return tokens[0].capitalize() if tokens else ""
+
+    raw_val_perfil = clean_str(val_row.get("perfil") or val_row.get("PERFIL"))
+    raw_val_cat = clean_str(val_row.get("categoria") or val_row.get("CATEGORIA"))
+
+    if not raw_val_perfil or not raw_val_cat:
+        try:
+            from datetime import date as _date
+            from services.perfil import realizar_calculos_completos
+
+            _today = _date.today()
+            _classic = realizar_calculos_completos(
+                nome_membro,
+                (day, month, year),
+                (_today.day, _today.month, _today.year),
+            )
+            _vr = (_classic or {}).get("valores_resumo") or {}
+            if not raw_val_perfil:
+                raw_val_perfil = clean_str(_vr.get("perfil"))
+            if not raw_val_cat:
+                raw_val_cat = clean_str(_vr.get("categoria"))
+        except Exception:
+            pass
+
+    official_perfil = _canonical_match(raw_val_perfil, PERFIS_PADRAO)
+    official_cat = _canonical_match(raw_val_cat, CATEGORIAS_PADRAO)
+    if official_perfil:
+        perfil_top = official_perfil
+    if official_cat:
+        cat_top = official_cat
+
     perfil_predominante = f"{perfil_top} {cat_top}"
 
     desc_completa_txt = ""
