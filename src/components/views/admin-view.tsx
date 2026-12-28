@@ -353,6 +353,22 @@ export function PainelControleView({
       total: number;
     }>
   >([]);
+  const [auditDiagAmpliado, setAuditDiagAmpliado] = useState<{
+    sorted_skills: Array<[string, number]>;
+    soft_skills_detalhadas?: Array<{
+      nome: string;
+      pontos: number;
+      descricao: string;
+    }>;
+    score_eixos: Record<string, number>;
+    score_eixos_matrix?: Record<string, Record<string, number>>;
+    colunas_eixos_score?: string[];
+    detalhes_atributos_list?: Array<{
+      Campo: string;
+      "Soft Skills": string;
+    }>;
+  } | null>(null);
+  const [loadingAuditDiag, setLoadingAuditDiag] = useState(false);
   const [loadingDetalhamento, setLoadingDetalhamento] = useState(false);
   const [syncingDetalhamentoSupabase, setSyncingDetalhamentoSupabase] =
     useState(false);
@@ -718,6 +734,52 @@ export function PainelControleView({
     }
 
     carregarDetalhamento();
+
+    async function carregarDiagnosticoAuditoria() {
+      if (!auditTalento) return;
+      setLoadingAuditDiag(true);
+      try {
+        const dtParam = auditTalento.data_nascimento
+          ? `&data_nascimento=${encodeURIComponent(auditTalento.data_nascimento)}`
+          : "";
+        const res = await fetch(
+          `/api/diagnostico-ampliado?nome=${encodeURIComponent(
+            auditTalento.nome
+          )}${dtParam}`
+        );
+        const data = await res.json();
+        if (active && data?.diagnostico) {
+          setAuditDiagAmpliado({
+            sorted_skills: Array.isArray(data.diagnostico.sorted_skills)
+              ? data.diagnostico.sorted_skills
+              : [],
+            soft_skills_detalhadas: Array.isArray(
+              data.diagnostico.soft_skills_detalhadas
+            )
+              ? data.diagnostico.soft_skills_detalhadas
+              : undefined,
+            score_eixos: data.diagnostico.score_eixos || {},
+            score_eixos_matrix: data.diagnostico.score_eixos_matrix || undefined,
+            colunas_eixos_score: Array.isArray(
+              data.diagnostico.colunas_eixos_score
+            )
+              ? data.diagnostico.colunas_eixos_score
+              : undefined,
+            detalhes_atributos_list: Array.isArray(
+              data.diagnostico.detalhes_atributos_list
+            )
+              ? data.diagnostico.detalhes_atributos_list
+              : undefined,
+          });
+        }
+      } catch (e) {
+        console.error("Erro ao carregar matrizes de Soft Skills e Eixos:", e);
+      } finally {
+        if (active) setLoadingAuditDiag(false);
+      }
+    }
+
+    carregarDiagnosticoAuditoria();
     return () => {
       active = false;
     };
@@ -2029,6 +2091,302 @@ export function PainelControleView({
                   </table>
                 </div>
               </div>
+
+              {/* 4. Matriz de Auditoria — Soft Skills & 5. Eixos Comportamentais */}
+              {(() => {
+                const getNivelStatus = (pts: number) => {
+                  if (pts >= 300) {
+                    return {
+                      label: "Alta",
+                      badgeClass:
+                        "border-emerald-500/35 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300",
+                    };
+                  }
+                  if (pts >= 100) {
+                    return {
+                      label: "Média",
+                      badgeClass:
+                        "border-amber-500/35 bg-amber-500/15 text-amber-700 dark:text-amber-300",
+                    };
+                  }
+                  return {
+                    label: "Baixa",
+                    badgeClass:
+                      "border-slate-400/35 bg-slate-500/15 text-slate-600 dark:text-slate-400",
+                  };
+                };
+
+                const softSkillsList =
+                  auditDiagAmpliado?.soft_skills_detalhadas &&
+                  auditDiagAmpliado.soft_skills_detalhadas.length > 0
+                    ? auditDiagAmpliado.soft_skills_detalhadas
+                    : (auditDiagAmpliado?.sorted_skills || []).map(
+                        ([nome, pontos]) => ({
+                          nome,
+                          pontos,
+                          descricao: "",
+                        })
+                      );
+
+                const origensPorSkill = new Map<string, string[]>();
+                for (const det of auditDiagAmpliado?.detalhes_atributos_list || []) {
+                  const skStr = det["Soft Skills"] || "";
+                  if (!skStr || skStr === "N/D") continue;
+                  for (const rawSk of skStr.split(",")) {
+                    const skName = rawSk.trim();
+                    if (!skName) continue;
+                    const curr = origensPorSkill.get(skName) || [];
+                    if (det.Campo && !curr.includes(det.Campo)) {
+                      curr.push(det.Campo);
+                      origensPorSkill.set(skName, curr);
+                    }
+                  }
+                }
+
+                const altaSkCount = softSkillsList.filter((s) => s.pontos >= 300).length;
+                const mediaSkCount = softSkillsList.filter(
+                  (s) => s.pontos >= 100 && s.pontos < 300
+                ).length;
+                const baixaSkCount = softSkillsList.filter((s) => s.pontos < 100).length;
+
+                const eixosList = Object.entries(
+                  auditDiagAmpliado?.score_eixos ||
+                    calcularScoresEixos(auditTalento)
+                ).sort((a, b) => b[1] - a[1]);
+
+                const altaEixoCount = eixosList.filter(([, pts]) => pts >= 300).length;
+                const mediaEixoCount = eixosList.filter(
+                  ([, pts]) => pts >= 100 && pts < 300
+                ).length;
+                const baixaEixoCount = eixosList.filter(([, pts]) => pts < 100).length;
+
+                const eixosMatrix = auditDiagAmpliado?.score_eixos_matrix;
+                const colunasEixos = [
+                  { key: "Motivação", label: "Motivação" },
+                  { key: "Impressão", label: "Impressão" },
+                  { key: "Expressão", label: "Expressão" },
+                  { key: "Destino", label: "Destino" },
+                  { key: "Missão", label: "Missão" },
+                  { key: "Dia Natalício", label: "Dia Natalício" },
+                  { key: "Triângulo", label: "Triângulo" },
+                  { key: "No Psiquico", label: "No Psiquico" },
+                  { key: "Estrutural", label: "Estrutural" },
+                  { key: "Direcionamento", label: "Direcionamento" },
+                  { key: "REPETIÇÃO 1", label: "REPETIÇÃO 1" },
+                  { key: "REPETIÇÃO 2", label: "REPETIÇÃO 2" },
+                  { key: "Perfil Predominante", label: "Perfil Pred." },
+                  { key: "Categoria Predominante", label: "Cat. Pred." },
+                ];
+
+                return (
+                  <>
+                    <div>
+                      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                        <h4 className="text-xs font-bold uppercase tracking-wider text-[#18345B] dark:text-blue-300">
+                          4. Matriz de Auditoria — Soft Skills
+                        </h4>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {loadingAuditDiag ? (
+                            <Badge variant="outline" className="text-[10px]">
+                              Carregando soft skills...
+                            </Badge>
+                          ) : (
+                            <>
+                              <Badge className="bg-emerald-600 text-white text-[10px]">
+                                Alta: {altaSkCount}
+                              </Badge>
+                              <Badge className="bg-amber-500 text-white text-[10px]">
+                                Média: {mediaSkCount}
+                              </Badge>
+                              <Badge variant="secondary" className="text-[10px]">
+                                Baixa: {baixaSkCount}
+                              </Badge>
+                            </>
+                          )}
+                        </div>
+                      </div>
+                      <div className="overflow-x-auto rounded-lg border">
+                        <table className="w-full text-left text-xs">
+                          <thead className="bg-muted/60 text-[11px] uppercase text-muted-foreground whitespace-nowrap">
+                            <tr>
+                              <th className="px-3 py-2 w-10 text-center">#</th>
+                              <th className="px-3 py-2">Soft Skill Relacionada</th>
+                              <th className="px-3 py-2">Campos de Origem</th>
+                              <th className="px-3 py-2 text-right font-bold">
+                                Pontuação
+                              </th>
+                              <th className="px-3 py-2 text-center font-bold">
+                                Status Final
+                              </th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y">
+                            {softSkillsList.length === 0 ? (
+                              <tr>
+                                <td
+                                  colSpan={5}
+                                  className="px-4 py-6 text-center text-xs text-muted-foreground"
+                                >
+                                  {loadingAuditDiag
+                                    ? "Calculando matriz de Soft Skills..."
+                                    : "Nenhuma Soft Skill mapeada para este talento."}
+                                </td>
+                              </tr>
+                            ) : (
+                              softSkillsList.map((sk, idx) => {
+                                const status = getNivelStatus(sk.pontos);
+                                const origens = origensPorSkill.get(sk.nome) || [];
+                                return (
+                                  <tr
+                                    key={sk.nome}
+                                    className={
+                                      sk.pontos >= 300
+                                        ? "bg-emerald-500/[0.04] hover:bg-emerald-500/[0.08]"
+                                        : "hover:bg-muted/30"
+                                    }
+                                  >
+                                    <td className="px-3 py-2 text-center font-mono text-[11px] text-muted-foreground">
+                                      {idx + 1}
+                                    </td>
+                                    <td className="px-3 py-2">
+                                      <div className="font-semibold text-foreground">
+                                        {sk.nome}
+                                      </div>
+                                      {sk.descricao && (
+                                        <div className="text-[11px] text-muted-foreground line-clamp-1">
+                                          {sk.descricao}
+                                        </div>
+                                      )}
+                                    </td>
+                                    <td className="px-3 py-2">
+                                      {origens.length > 0 ? (
+                                        <div className="flex flex-wrap gap-1">
+                                          {origens.map((orig) => (
+                                            <span
+                                              key={orig}
+                                              className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground"
+                                            >
+                                              {orig}
+                                            </span>
+                                          ))}
+                                        </div>
+                                      ) : (
+                                        <span className="text-muted-foreground">—</span>
+                                      )}
+                                    </td>
+                                    <td className="px-3 py-2 text-right font-mono font-bold text-[#18345B] dark:text-blue-300 whitespace-nowrap">
+                                      {sk.pontos} pts
+                                    </td>
+                                    <td className="px-3 py-2 text-center whitespace-nowrap">
+                                      <Badge
+                                        variant="outline"
+                                        className={`text-[10px] font-bold uppercase ${status.badgeClass}`}
+                                      >
+                                        {status.label}
+                                      </Badge>
+                                    </td>
+                                  </tr>
+                                );
+                              })
+                            )}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+
+                    {/* 5. Matriz de Auditoria — Eixos Comportamentais */}
+                    <div>
+                      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                        <h4 className="text-xs font-bold uppercase tracking-wider text-[#18345B] dark:text-blue-300">
+                          5. Matriz de Auditoria — Eixos Comportamentais
+                        </h4>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <Badge className="bg-emerald-600 text-white text-[10px]">
+                            Alta: {altaEixoCount}
+                          </Badge>
+                          <Badge className="bg-amber-500 text-white text-[10px]">
+                            Média: {mediaEixoCount}
+                          </Badge>
+                          <Badge variant="secondary" className="text-[10px]">
+                            Baixa: {baixaEixoCount}
+                          </Badge>
+                        </div>
+                      </div>
+                      <div className="overflow-x-auto rounded-lg border">
+                        <table className="w-full text-left text-xs">
+                          <thead className="bg-muted/60 text-[11px] uppercase text-muted-foreground whitespace-nowrap">
+                            <tr>
+                              <th className="px-3 py-2">Eixo Comportamental</th>
+                              {eixosMatrix &&
+                                colunasEixos.map((col) => (
+                                  <th
+                                    key={col.key}
+                                    className="px-2 py-2 text-center"
+                                  >
+                                    {col.label}
+                                  </th>
+                                ))}
+                              <th className="px-3 py-2 text-right font-bold">
+                                Pontuação
+                              </th>
+                              <th className="px-3 py-2 text-center font-bold">
+                                Status Final
+                              </th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y">
+                            {eixosList.map(([eixoNome, totalPts]) => {
+                              const status = getNivelStatus(totalPts);
+                              const rowMat = eixosMatrix?.[eixoNome];
+                              return (
+                                <tr
+                                  key={eixoNome}
+                                  className={
+                                    totalPts >= 300
+                                      ? "bg-emerald-500/[0.04] font-semibold hover:bg-emerald-500/[0.08]"
+                                      : "hover:bg-muted/30"
+                                  }
+                                >
+                                  <td className="px-3 py-2 font-semibold whitespace-nowrap">
+                                    {eixoNome}
+                                  </td>
+                                  {eixosMatrix &&
+                                    colunasEixos.map((col) => {
+                                      const v = Number(rowMat?.[col.key] ?? 0);
+                                      return (
+                                        <td
+                                          key={col.key}
+                                          className={`px-2 py-2 text-center ${
+                                            v > 0
+                                              ? "font-bold text-[#18345B] dark:text-blue-300"
+                                              : "text-muted-foreground/60"
+                                          }`}
+                                        >
+                                          {v}
+                                        </td>
+                                      );
+                                    })}
+                                  <td className="px-3 py-2 text-right font-mono font-bold text-[#18345B] dark:text-blue-300 whitespace-nowrap">
+                                    {totalPts} pts
+                                  </td>
+                                  <td className="px-3 py-2 text-center whitespace-nowrap">
+                                    <Badge
+                                      variant="outline"
+                                      className={`text-[10px] font-bold uppercase ${status.badgeClass}`}
+                                    >
+                                      {status.label}
+                                    </Badge>
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  </>
+                );
+              })()}
 
               {/* Interactive Triangle Comparison inside Audit */}
               <div className="grid grid-cols-1 gap-6 pt-2 lg:grid-cols-12">
