@@ -271,7 +271,26 @@ export function DiagnosticoAmpliadoView({
   const [openRankingSkillsEquipe, setOpenRankingSkillsEquipe] = useState(false);
   const [toastShareMsg, setToastShareMsg] = useState<string | null>(null);
   const [isSharingPdf, setIsSharingPdf] = useState(false);
+  const [comboboxOpen, setComboboxOpen] = useState(false);
   const equipeTriSvgRef = React.useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!comboboxOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target?.closest("[data-diag-combobox-root]")) return;
+      setComboboxOpen(false);
+    };
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setComboboxOpen(false);
+    };
+    document.addEventListener("mousedown", handleOutside);
+    document.addEventListener("keydown", handleEsc);
+    return () => {
+      document.removeEventListener("mousedown", handleOutside);
+      document.removeEventListener("keydown", handleEsc);
+    };
+  }, [comboboxOpen]);
 
   // Fetch individual diagnosis when in individual mode
   useEffect(() => {
@@ -848,8 +867,11 @@ export function DiagnosticoAmpliadoView({
     ${
       diagInd.risco_prior || diagInd.desc_risco
         ? `<div style="border-top:1px solid #fecaca;background:#fef2f2;padding:10px 16px;font-size:11px;line-height:1.45;color:#7f1d1d;">
-            <strong style="text-transform:uppercase;letter-spacing:0.3px;color:#991b1b;">⚠ Atenção / Risco Prioritário:</strong>
-            ${diagInd.risco_prior ? ` <strong>${esc(diagInd.risco_prior)}${diagInd.desc_risco ? " — " : ""}</strong>` : " "}${esc(diagInd.desc_risco)}
+            <strong style="color:#991b1b;">⚠ Ponto de Atenção${
+              diagInd.risco_prior
+                ? ` · ${esc(diagInd.risco_prior.replace(/\.+$/, ""))}`
+                : ""
+            }:</strong> ${esc(diagInd.desc_risco)}
           </div>`
         : ""
     }
@@ -1288,166 +1310,223 @@ export function DiagnosticoAmpliadoView({
     }
   };
 
+  const isModoEquipe =
+    equipeSelNome !== "Nenhuma equipe selecionada" && Boolean(selectedEquipeObj);
+
+  const talentosComboboxFiltrados = useMemo(() => {
+    const terms = normText(buscaTalentoDiag).split(/\s+/).filter(Boolean);
+    if (terms.length === 0) return talentos;
+    return talentos.filter((t) =>
+      terms.every((term) => normText(t.nome).includes(term))
+    );
+  }, [talentos, buscaTalentoDiag]);
+
+  const equipesComboboxFiltradas = useMemo(() => {
+    const terms = normText(buscaEquipeDiag).split(/\s+/).filter(Boolean);
+    if (terms.length === 0) return equipes;
+    return equipes.filter((eq) =>
+      terms.every((term) => normText(eq.nome).includes(term))
+    );
+  }, [equipes, buscaEquipeDiag]);
+
   return (
-    <div className="space-y-6">
-      {/* Header idêntico ao app.mundokan */}
-      <div>
-        <h2 className="flex items-center gap-2.5 text-xl font-bold tracking-tight text-slate-900 dark:text-white">
-          <Compass className="h-6 w-6 text-[#ea580c]" />
-          <span>Diagnóstico Ampliado</span>
-        </h2>
-        <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-          Cruzamento da base de <strong>Atributos Ampliados</strong> e{" "}
-          <strong>Perfil/Categoria</strong> com os mapas calculados dos talentos
-          e equipes.
-        </p>
-      </div>
-
-      {/* Dual Selector: Equipe vs Talento Individual */}
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        <div className="space-y-1.5">
-          <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
-            Selecione a equipe para diagnóstico comparativo:
-          </label>
-          <div className="relative">
-            <input
-              type="text"
-              value={buscaEquipeDiag}
-              onChange={(e) => {
-                const v = e.target.value;
-                setBuscaEquipeDiag(v);
-                const terms = normText(v).split(/\s+/).filter(Boolean);
-                if (terms.length === 0) return;
-                const match = equipes.find((eq) =>
-                  terms.every((t) => normText(eq.nome).includes(t))
-                );
-                if (match) setEquipeSelNome(match.nome);
-              }}
-              placeholder="Digite o nome da equipe para filtrar a lista abaixo..."
-              className="h-10 w-full rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 pr-8 text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#ea580c]"
-            />
-            {buscaEquipeDiag && (
-              <button
-                type="button"
-                onClick={() => setBuscaEquipeDiag("")}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
-                aria-label="Limpar busca de equipe"
-              >
-                ✕
-              </button>
-            )}
-          </div>
-          <select
-            value={equipeSelNome}
-            onChange={(e) => setEquipeSelNome(e.target.value)}
-            className="h-10 w-full rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-100/70 dark:bg-slate-900 px-3 text-xs font-medium text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#ea580c]"
-          >
-            <option value="Nenhuma equipe selecionada">
-              Nenhuma equipe selecionada
-            </option>
-            {equipes
-              .filter((eq) => {
-                const terms = normText(buscaEquipeDiag).split(/\s+/).filter(Boolean);
-                if (terms.length === 0 || eq.nome === equipeSelNome) return true;
-                return terms.every((t) => normText(eq.nome).includes(t));
-              })
-              .map((eq) => (
-              <option key={eq.id} value={eq.nome}>
-                {eq.nome}{" "}
-                {eq.bloqueada_por_plano
-                  ? `(Bloqueada no Plano ${eq.plano_atual_label || "FREE"})`
-                  : `(${eq.membros.length} membros)`}
-              </option>
-            ))}
-          </select>
-          {buscaEquipeDiag && (
-            <p className="text-[11px] text-[#ea580c] font-medium">
-              Filtrando equipes por &ldquo;{buscaEquipeDiag}&rdquo; ({equipes.filter((eq) => {
-                const terms = normText(buscaEquipeDiag).split(/\s+/).filter(Boolean);
-                return terms.every((t) => normText(eq.nome).includes(t));
-              }).length} encontrada(s))
-            </p>
-          )}
+    <div className="space-y-4">
+      {/* Cabeçalho compacto + Seletor unificado em 1 linha (Segmented Control + Combobox Pesquisável) */}
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <div className="min-w-0">
+          <h2 className="flex items-center gap-2 text-lg font-bold tracking-tight text-slate-900 dark:text-white">
+            <Compass className="h-5 w-5 text-[#ea580c] shrink-0" />
+            <span>Diagnóstico Ampliado</span>
+          </h2>
         </div>
 
-        <div className="space-y-1.5">
-          <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
-            Ou selecione um talento para diagnóstico individual:
-          </label>
-          <div className="relative">
-            <input
-              type="text"
-              value={buscaTalentoDiag}
-              disabled={equipeSelNome !== "Nenhuma equipe selecionada"}
-              onChange={(e) => {
-                const v = e.target.value;
-                setBuscaTalentoDiag(v);
-                const terms = normText(v).split(/\s+/).filter(Boolean);
-                if (terms.length === 0) return;
-                const match = talentos.find((t) =>
-                  terms.every((term) => normText(t.nome).includes(term))
-                );
-                if (match) {
-                  setTalentoSelNome(match.nome);
-                  if (onSelectTalento) onSelectTalento(match);
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          {/* Segmented Control: Individual | Equipe */}
+          <div
+            className="inline-flex h-9 items-center rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-100/80 dark:bg-slate-900 p-0.5 shrink-0"
+            role="tablist"
+            aria-label="Modo do diagnóstico"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={!isModoEquipe}
+              onClick={() => {
+                setEquipeSelNome("Nenhuma equipe selecionada");
+                setComboboxOpen(false);
+              }}
+              className={`inline-flex h-8 items-center gap-1.5 rounded-md px-3 text-xs font-semibold transition-all ${
+                !isModoEquipe
+                  ? "bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-2xs"
+                  : "text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
+              }`}
+            >
+              <User className="h-3.5 w-3.5 shrink-0" />
+              <span>Individual</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={isModoEquipe}
+              onClick={() => {
+                if (!isModoEquipe) {
+                  const primeiraEquipe =
+                    equipes.find((eq) => !eq.bloqueada_por_plano) || equipes[0];
+                  if (primeiraEquipe) {
+                    setEquipeSelNome(primeiraEquipe.nome);
+                  }
                 }
+                setComboboxOpen(false);
               }}
-              placeholder="Digite o nome do talento para filtrar a lista abaixo..."
-              className="h-10 w-full rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 pr-8 text-xs text-slate-800 dark:text-slate-100 disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-[#ea580c]"
-            />
-            {buscaTalentoDiag && (
-              <button
-                type="button"
-                onClick={() => setBuscaTalentoDiag("")}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
-                aria-label="Limpar busca de talento"
-              >
-                ✕
-              </button>
+              disabled={equipes.length === 0}
+              className={`inline-flex h-8 items-center gap-1.5 rounded-md px-3 text-xs font-semibold transition-all disabled:opacity-40 ${
+                isModoEquipe
+                  ? "bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-2xs"
+                  : "text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
+              }`}
+            >
+              <Users className="h-3.5 w-3.5 shrink-0" />
+              <span>Equipe</span>
+            </button>
+          </div>
+
+          {/* Combobox Pesquisável Unificado */}
+          <div className="relative w-full sm:w-80 lg:w-96" data-diag-combobox-root>
+            <button
+              type="button"
+              onClick={() => setComboboxOpen((prev) => !prev)}
+              aria-expanded={comboboxOpen}
+              className="flex h-9 w-full items-center justify-between gap-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 text-xs font-medium text-slate-800 dark:text-slate-100 hover:border-slate-300 dark:hover:border-slate-700 focus:outline-none focus:ring-2 focus:ring-[#0B0F19] transition-colors"
+            >
+              <span className="flex items-center gap-2 min-w-0">
+                <Search className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+                <span className="truncate font-semibold">
+                  {isModoEquipe
+                    ? equipeSelNome
+                    : talentoSelNome || "Selecionar talento..."}
+                </span>
+              </span>
+              <ChevronDown
+                className={`h-3.5 w-3.5 text-slate-400 shrink-0 transition-transform ${
+                  comboboxOpen ? "rotate-180" : ""
+                }`}
+              />
+            </button>
+
+            {comboboxOpen && (
+              <div className="absolute right-0 top-10 z-50 w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl overflow-hidden">
+                <div className="border-b border-slate-100 dark:border-slate-800 p-2">
+                  <div className="relative">
+                    <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-slate-400" />
+                    <input
+                      autoFocus
+                      type="text"
+                      value={isModoEquipe ? buscaEquipeDiag : buscaTalentoDiag}
+                      onChange={(e) => {
+                        if (isModoEquipe) {
+                          setBuscaEquipeDiag(e.target.value);
+                        } else {
+                          setBuscaTalentoDiag(e.target.value);
+                        }
+                      }}
+                      placeholder={
+                        isModoEquipe
+                          ? "Buscar equipe..."
+                          : "Buscar talento por nome..."
+                      }
+                      className="h-8 w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-950 pl-8 pr-7 text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-[#ea580c]"
+                    />
+                    {(isModoEquipe ? buscaEquipeDiag : buscaTalentoDiag) && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (isModoEquipe) setBuscaEquipeDiag("");
+                          else setBuscaTalentoDiag("");
+                        }}
+                        className="absolute right-2 top-1.5 text-xs text-slate-400 hover:text-slate-600"
+                      >
+                        ✕
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <div className="max-h-64 overflow-y-auto p-1">
+                  {isModoEquipe ? (
+                    equipesComboboxFiltradas.length > 0 ? (
+                      equipesComboboxFiltradas.map((eq) => {
+                        const selected = eq.nome === equipeSelNome;
+                        return (
+                          <button
+                            key={eq.id}
+                            type="button"
+                            onClick={() => {
+                              setEquipeSelNome(eq.nome);
+                              setBuscaEquipeDiag("");
+                              setComboboxOpen(false);
+                            }}
+                            className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-xs transition-colors ${
+                              selected
+                                ? "bg-slate-100 dark:bg-slate-800 font-bold text-slate-900 dark:text-white"
+                                : "text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800/60"
+                            }`}
+                          >
+                            <span className="truncate">{eq.nome}</span>
+                            <span className="shrink-0 text-[10px] font-medium text-slate-400">
+                              {eq.bloqueada_por_plano
+                                ? `Bloqueada (${eq.plano_atual_label || "FREE"})`
+                                : `${eq.membros.length} membros`}
+                            </span>
+                          </button>
+                        );
+                      })
+                    ) : (
+                      <div className="py-4 text-center text-xs text-slate-400">
+                        Nenhuma equipe encontrada.
+                      </div>
+                    )
+                  ) : talentosComboboxFiltrados.length > 0 ? (
+                    talentosComboboxFiltrados.slice(0, 80).map((t) => {
+                      const selected = t.nome === talentoSelNome;
+                      return (
+                        <button
+                          key={t.id}
+                          type="button"
+                          onClick={() => {
+                            setTalentoSelNome(t.nome);
+                            if (onSelectTalento) onSelectTalento(t);
+                            setBuscaTalentoDiag("");
+                            setComboboxOpen(false);
+                          }}
+                          className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-xs transition-colors ${
+                            selected
+                              ? "bg-slate-100 dark:bg-slate-800 font-bold text-slate-900 dark:text-white"
+                              : "text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800/60"
+                          }`}
+                        >
+                          <span className="truncate">{t.nome}</span>
+                          <span className="shrink-0 text-[10px] font-medium text-slate-400">
+                            {t.kan_nome}
+                          </span>
+                        </button>
+                      );
+                    })
+                  ) : (
+                    <div className="py-4 text-center text-xs text-slate-400">
+                      Nenhum talento encontrado.
+                    </div>
+                  )}
+                </div>
+              </div>
             )}
           </div>
-          <select
-            value={talentoSelNome}
-            disabled={equipeSelNome !== "Nenhuma equipe selecionada"}
-            onChange={(e) => {
-              const val = e.target.value;
-              setTalentoSelNome(val);
-              const found = talentos.find((t) => t.nome === val);
-              if (found && onSelectTalento) {
-                onSelectTalento(found);
-              }
-            }}
-            className="h-10 w-full rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-100/70 dark:bg-slate-900 px-3 text-xs font-medium text-slate-800 dark:text-slate-100 disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-[#ea580c]"
-          >
-            {talentos
-              .filter((t) => {
-                const terms = normText(buscaTalentoDiag).split(/\s+/).filter(Boolean);
-                if (terms.length === 0 || t.nome === talentoSelNome) return true;
-                return terms.every((term) => normText(t.nome).includes(term));
-              })
-              .map((t) => (
-              <option key={t.id} value={t.nome}>
-                {t.nome}
-              </option>
-            ))}
-          </select>
-          {buscaTalentoDiag && equipeSelNome === "Nenhuma equipe selecionada" && (
-            <p className="text-[11px] text-[#ea580c] font-medium">
-              Filtrando talentos por &ldquo;{buscaTalentoDiag}&rdquo; ({talentos.filter((t) => {
-                const terms = normText(buscaTalentoDiag).split(/\s+/).filter(Boolean);
-                return terms.every((term) => normText(t.nome).includes(term));
-              }).length} encontrado(s))
-            </p>
-          )}
         </div>
       </div>
-
-      <hr className="border-slate-200/80 dark:border-slate-800" />
 
       {/* =====================================================================
           MODO 1: DIAGNÓSTICO COMPARATIVO DE EQUIPE
          ===================================================================== */}
-      {equipeSelNome !== "Nenhuma equipe selecionada" && selectedEquipeObj ? (
+      {isModoEquipe && selectedEquipeObj ? (
         selectedEquipeObj.bloqueada_por_plano ? (
           <div className="rounded-2xl border-2 border-[#ea580c] bg-orange-50/90 dark:bg-orange-950/30 p-6 shadow-md space-y-3">
             <div className="inline-flex items-center gap-1.5 rounded-full bg-[#ea580c] px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-white">
@@ -1989,109 +2068,15 @@ export function DiagnosticoAmpliadoView({
         )
       ) : (
         /* =====================================================================
-           MODO 2: DIAGNÓSTICO INDIVIDUAL DO TALENTO (IDÊNTICO AO APP.MUNDOKAN)
+           MODO 2: DIAGNÓSTICO INDIVIDUAL DO TALENTO (LIMPO SEM DUPLICAÇÃO)
            ===================================================================== */
-        <div className="space-y-6">
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex items-center gap-3.5 min-w-0">
-              {talentoIndividualObj?.avatar ? (
-                <img
-                  src={talentoIndividualObj.avatar}
-                  alt={diagInd?.nome || talentoSelNome}
-                  className="h-12 w-12 rounded-full border-2 border-[#ea580c] object-cover shadow-xs shrink-0"
-                />
-              ) : (
-                <div className="flex h-12 w-12 items-center justify-center rounded-full border-2 border-[#ea580c] bg-[#ea580c]/10 text-base font-bold text-[#ea580c] shadow-xs shrink-0">
-                  <User className="h-6 w-6" />
-                </div>
-              )}
-              <div className="min-w-0 flex-1">
-                <h3 className="text-lg font-bold tracking-tight text-slate-900 dark:text-white truncate">
-                  Diagnóstico Individual:{" "}
-                  <span className="text-[#ea580c]">
-                    {diagInd?.nome || talentoSelNome}
-                  </span>
-                </h3>
-                {talentoIndividualObj?.data_nascimento && (
-                  <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs font-medium text-slate-500 dark:text-slate-400">
-                    <span>Nascimento:</span>
-                    <strong className="text-slate-700 dark:text-slate-200">
-                      {talentoIndividualObj.data_nascimento}
-                    </strong>
-                    {talentoIndividualObj.cargo && (
-                      <>
-                        <span>•</span>
-                        <span className="truncate">{talentoIndividualObj.cargo}</span>
-                      </>
-                    )}
-                  </div>
-                )}
-              </div>
+        <div className="space-y-5">
+          {loadingInd && (
+            <div className="flex items-center gap-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0d111d] px-4 py-3 text-xs font-medium text-slate-500">
+              <Loader2 className="h-3.5 w-3.5 animate-spin text-[#ea580c]" />
+              <span>Carregando diagnóstico ampliado de {talentoSelNome}...</span>
             </div>
-
-            <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
-              {(diagInd?.nome || talentoSelNome) && (
-                <>
-                  <TalentEquipesButton
-                    talentoNome={diagInd?.nome || talentoSelNome}
-                    equipes={equipes}
-                    onSelectEquipe={onNavigateEquipe}
-                    showZeroCount
-                    className="flex-1 sm:flex-none [&_button]:w-full sm:[&_button]:w-auto"
-                  />
-                  <TalentProcessosButton
-                    talentoNome={diagInd?.nome || talentoSelNome}
-                    vagas={vagas}
-                    onSelectProcesso={onAnalisarProcesso}
-                    showZeroCount
-                    directIfSingle
-                    className="flex-1 sm:flex-none [&_button]:h-9 [&_button]:font-bold [&_button]:shadow-xs [&_button]:w-full sm:[&_button]:w-auto"
-                  />
-                </>
-              )}
-              {loadingInd && (
-                <span className="text-xs text-slate-400 animate-pulse w-full sm:w-auto">
-                  Carregando diagnóstico ampliado...
-                </span>
-              )}
-              {diagInd && !loadingInd && (
-                <>
-                  <Button
-                    type="button"
-                    variant="orange"
-                    size="sm"
-                    onClick={handleBaixarDiagnosticoPdf}
-                    className="flex-1 sm:flex-none gap-2 font-bold shadow-xs text-xs h-9 justify-center"
-                  >
-                    <Download className="h-4 w-4 shrink-0" />
-                    <span>Baixar Diagnóstico Completo PDF</span>
-                  </Button>
-
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={handleCompartilharDiagnostico}
-                    disabled={isSharingPdf}
-                    className="flex-1 sm:flex-none gap-2 font-bold shadow-xs text-xs h-9 border-[#ea580c]/40 text-[#ea580c] hover:bg-[#ea580c]/10 justify-center disabled:opacity-60"
-                    title="Compartilhar arquivo PDF do diagnóstico (WhatsApp, E-mail, etc.)"
-                  >
-                    {isSharingPdf ? (
-                      <>
-                        <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
-                        <span>Gerando PDF...</span>
-                      </>
-                    ) : (
-                      <>
-                        <Share2 className="h-4 w-4 shrink-0" />
-                        <span>Compartilhar PDF</span>
-                      </>
-                    )}
-                  </Button>
-                </>
-              )}
-            </div>
-          </div>
+          )}
 
           {toastShareMsg && (
             <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs font-semibold text-emerald-700 dark:text-emerald-300 flex items-center justify-between">
@@ -2120,17 +2105,17 @@ export function DiagnosticoAmpliadoView({
 
                 return (
                   <div className="overflow-hidden rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0d111d] shadow-xs">
-                    {/* CAMADA 1: TOPO (IDENTIDADE + SELO KAN + AÇÕES RÁPIDAS) */}
+                    {/* CAMADA 1: TOPO (IDENTIDADE + METADADOS CLICÁVEIS + SELO KAN + AÇÕES RÁPIDAS) */}
                     <div className="flex flex-col gap-3 border-b border-slate-200/80 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/40 px-5 py-4 sm:flex-row sm:items-start sm:justify-between">
                       <div className="flex items-start gap-3.5 min-w-0">
                         {talentoIndividualObj?.avatar ? (
                           <img
                             src={talentoIndividualObj.avatar}
                             alt={diagInd.nome}
-                            className="h-14 w-14 rounded-full border border-slate-200 dark:border-slate-700 object-cover shadow-2xs shrink-0"
+                            className="h-[52px] w-[52px] rounded-full border border-slate-200 dark:border-slate-700 object-cover shadow-2xs shrink-0"
                           />
                         ) : (
-                          <div className="flex h-14 w-14 items-center justify-center rounded-full border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-lg font-bold text-slate-600 dark:text-slate-300 shrink-0">
+                          <div className="flex h-[52px] w-[52px] items-center justify-center rounded-full border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-lg font-bold text-slate-600 dark:text-slate-300 shrink-0">
                             {diagInd.nome?.charAt(0)?.toUpperCase() || (
                               <User className="h-6 w-6" />
                             )}
@@ -2140,12 +2125,34 @@ export function DiagnosticoAmpliadoView({
                           <div className="text-base sm:text-lg font-extrabold tracking-tight text-slate-900 dark:text-white leading-tight truncate">
                             {diagInd.nome}
                           </div>
-                          <div className="mt-0.5 text-xs font-medium text-slate-500 dark:text-slate-400">
-                            {talentoIndividualObj?.cargo ||
-                              "Especialista Corporativo"}
-                            {talentoIndividualObj?.data_nascimento
-                              ? ` · ${talentoIndividualObj.data_nascimento}`
-                              : ""}
+                          <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1.5 text-xs font-medium text-slate-500 dark:text-slate-400">
+                            <span>
+                              {talentoIndividualObj?.cargo ||
+                                "Especialista Corporativo"}
+                              {talentoIndividualObj?.data_nascimento
+                                ? ` · ${talentoIndividualObj.data_nascimento}`
+                                : ""}
+                            </span>
+                            <span className="hidden sm:inline text-slate-300 dark:text-slate-700">
+                              ·
+                            </span>
+                            <div className="inline-flex flex-wrap items-center gap-1.5">
+                              <TalentEquipesButton
+                                talentoNome={diagInd.nome}
+                                equipes={equipes}
+                                onSelectEquipe={onNavigateEquipe}
+                                showZeroCount
+                                className="[&_button]:h-6 [&_button]:px-2 [&_button]:text-[11px] [&_button]:rounded-md [&_button]:shadow-none [&_button]:border-slate-200 dark:[&_button]:border-slate-700 [&_button]:bg-white dark:[&_button]:bg-slate-900"
+                              />
+                              <TalentProcessosButton
+                                talentoNome={diagInd.nome}
+                                vagas={vagas}
+                                onSelectProcesso={onAnalisarProcesso}
+                                showZeroCount
+                                directIfSingle
+                                className="[&_button]:h-6 [&_button]:px-2 [&_button]:text-[11px] [&_button]:rounded-md [&_button]:shadow-none [&_button]:border-slate-200 dark:[&_button]:border-slate-700 [&_button]:bg-white dark:[&_button]:bg-slate-900"
+                              />
+                            </div>
                           </div>
                           <div className="mt-1.5 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
                             <span className="font-bold text-slate-900 dark:text-white">
@@ -2325,20 +2332,18 @@ export function DiagnosticoAmpliadoView({
                       </div>
                     </div>
 
-                    {/* CAMADA 3: BASE (FAIXA DE ALERTA SUTIL — RISCO PRIORITÁRIO) */}
+                    {/* CAMADA 3: BASE (FAIXA DE ALERTA SUTIL — PONTO DE ATENÇÃO) */}
                     {(diagInd.risco_prior || diagInd.desc_risco) && (
                       <div className="flex items-start gap-2.5 border-t border-[#FECACA] dark:border-red-900/50 bg-[#FEF2F2] dark:bg-red-950/30 px-5 py-3 text-xs leading-relaxed text-red-950 dark:text-red-200">
                         <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
                         <div>
-                          <span className="font-extrabold uppercase tracking-wide text-red-800 dark:text-red-300">
-                            Atenção / Risco Prioritário:{" "}
+                          <span className="font-bold text-red-900 dark:text-red-200">
+                            Ponto de Atenção
+                            {diagInd.risco_prior
+                              ? ` · ${diagInd.risco_prior.replace(/\.+$/, "")}`
+                              : ""}
+                            :{" "}
                           </span>
-                          {diagInd.risco_prior && (
-                            <span className="font-bold text-red-950 dark:text-red-100">
-                              {diagInd.risco_prior}
-                              {diagInd.desc_risco ? " — " : ""}
-                            </span>
-                          )}
                           <span>{diagInd.desc_risco}</span>
                         </div>
                       </div>
