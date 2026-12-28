@@ -556,16 +556,67 @@ export function DiagnosticoAmpliadoView({
     const dataNasc = talentoIndividualObj?.data_nascimento || "";
     const cargo = talentoIndividualObj?.cargo || "Especialista Corporativo";
 
+    const renderScaleTicksHtml = () =>
+      KAN_SCALE_TICKS.map(
+        (tk) =>
+          `<span style="position:absolute;top:0;bottom:0;left:${tk.pct}%;width:1px;background:rgba(255,255,255,0.85);z-index:2;"></span>`
+      ).join("");
+
+    const ticksHtml = renderScaleTicksHtml();
+
+    const top3EixosPdf = activeEixosRows.slice(0, 3);
+    const top4SkillsPdf = top8SoftSkillsEnriched.slice(0, 4);
+    const extraSkillsPdf = top8SoftSkillsEnriched.slice(4);
+    const extraTierPdf =
+      extraSkillsPdf.length > 0 ? getKanScaleTier(extraSkillsPdf[0].pts) : null;
+
+    const bentoTop3EixosHtml =
+      top3EixosPdf.length > 0
+        ? top3EixosPdf
+            .map((row) => {
+              const tier = getKanScaleTier(row.pts);
+              return `
+                <div style="margin-bottom:9px;">
+                  <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:3px;gap:6px;">
+                    <span style="font-size:11px;font-weight:700;color:#0f172a;">${esc(row.nome)}</span>
+                    <span style="font-size:10.5px;font-weight:800;color:${tier.color};">${tier.index} · ${tier.level}</span>
+                  </div>
+                  <div style="position:relative;height:6px;width:100%;background:#e2e8f0;border-radius:999px;overflow:hidden;">
+                    ${ticksHtml}
+                    <div style="height:100%;width:${tier.barPct}%;background:${tier.color};border-radius:999px;"></div>
+                  </div>
+                </div>
+              `;
+            })
+            .join("")
+        : `<div style="font-size:11px;color:#94a3b8;">Nenhum eixo mapeado.</div>`;
+
+    const bentoTop4SkillsHtml =
+      top4SkillsPdf.length > 0
+        ? top4SkillsPdf
+            .map((sk) => {
+              const tier = getKanScaleTier(sk.pts);
+              return `
+                <div style="display:flex;align-items:flex-start;gap:6px;margin-bottom:5px;font-size:11px;font-weight:600;color:#334155;line-height:1.3;">
+                  <span style="width:6px;height:6px;border-radius:999px;background:${tier.color};margin-top:4px;flex-shrink:0;"></span>
+                  <span>${esc(sk.nome)}</span>
+                </div>
+              `;
+            })
+            .join("")
+        : `<div style="font-size:11px;color:#94a3b8;">Nenhuma competência mapeada.</div>`;
+
     const eixosBarsHtml = activeEixosRows
       .map((row) => {
         const tier = getKanScaleTier(row.pts);
         return `
           <div style="margin-bottom:10px;">
-            <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:4px;">
+            <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:4px;gap:6px;">
               <span style="font-size:12px;font-weight:600;color:#1e293b;">${esc(row.nome)}</span>
               <span style="font-size:11px;font-weight:700;color:${tier.color};">${tier.index} · ${tier.level}</span>
             </div>
-            <div style="position:relative;height:6px;width:100%;background:#e2e8f0;border-radius:999px;overflow:hidden;">
+            <div style="position:relative;height:7px;width:100%;background:#e2e8f0;border-radius:999px;overflow:hidden;">
+              ${ticksHtml}
               <div style="height:100%;width:${tier.barPct}%;background:${tier.color};border-radius:999px;"></div>
             </div>
           </div>
@@ -582,7 +633,14 @@ export function DiagnosticoAmpliadoView({
               <span style="font-size:11.5px;font-weight:600;color:#1e293b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
                 <span style="color:#94a3b8;font-weight:700;margin-right:4px;">#${idx + 1}</span>${esc(sk.nome)}
               </span>
-              <span style="font-size:10px;font-weight:700;color:${tier.color};background:${tier.badgeBg};border-radius:999px;padding:1px 7px;flex-shrink:0;">${tier.index} · ${tier.level}</span>
+              <span style="display:inline-flex;align-items:center;gap:4px;flex-shrink:0;">
+                ${
+                  sk.eixoOrigem
+                    ? `<span style="font-size:9px;font-weight:600;color:#64748b;background:#ffffff;border:1px solid #e2e8f0;border-radius:4px;padding:1px 5px;">${esc(sk.eixoOrigem)}</span>`
+                    : ""
+                }
+                <span style="font-size:10px;font-weight:700;color:${tier.color};background:${tier.badgeBg};border-radius:999px;padding:1px 7px;">${tier.index} · ${tier.level}</span>
+              </span>
             </div>
           `;
         }
@@ -592,7 +650,8 @@ export function DiagnosticoAmpliadoView({
               <span style="font-size:12px;font-weight:600;color:#1e293b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(sk.nome)}</span>
               <span style="font-size:11px;font-weight:700;color:${tier.color};flex-shrink:0;">${tier.index} · ${tier.level}</span>
             </div>
-            <div style="position:relative;height:6px;width:100%;background:#e2e8f0;border-radius:999px;overflow:hidden;">
+            <div style="position:relative;height:7px;width:100%;background:#e2e8f0;border-radius:999px;overflow:hidden;">
+              ${ticksHtml}
               <div style="height:100%;width:${tier.barPct}%;background:${tier.color};border-radius:999px;"></div>
             </div>
           </div>
@@ -608,7 +667,7 @@ export function DiagnosticoAmpliadoView({
           <div style="border:1px solid #e2e8f0;border-radius:12px;background:#f8fafc;padding:14px;">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;gap:6px;">
               <span style="font-size:13px;font-weight:700;color:#0f172a;">${esc(eItem.nome)}</span>
-              <span style="background:${tier.badgeBg};color:${tier.color};border-radius:10px;padding:2px 8px;font-size:10px;font-weight:800;letter-spacing:0.4px;text-transform:uppercase;flex-shrink:0;">${tier.level}</span>
+              <span style="background:${tier.badgeBg};color:${tier.color};border-radius:10px;padding:2px 8px;font-size:9.5px;font-weight:800;letter-spacing:0.3px;text-transform:uppercase;flex-shrink:0;">${tier.level}</span>
             </div>
             <div style="font-size:11px;color:#64748b;line-height:1.35;min-height:30px;margin-bottom:8px;">
               ${esc(eItem.desc)}
@@ -617,7 +676,8 @@ export function DiagnosticoAmpliadoView({
               <span style="font-size:16px;font-weight:800;color:${tier.color};">${tier.index}<span style="font-size:10px;font-weight:600;color:#94a3b8;">/100</span></span>
               <span style="font-size:11px;font-weight:600;color:#64748b;">${pts} pts</span>
             </div>
-            <div style="height:7px;width:100%;background:#e2e8f0;border-radius:6px;overflow:hidden;">
+            <div style="position:relative;height:7px;width:100%;background:#e2e8f0;border-radius:6px;overflow:hidden;">
+              ${ticksHtml}
               <div style="height:100%;width:${tier.barPct}%;background:${tier.color};border-radius:6px;"></div>
             </div>
           </div>
@@ -642,7 +702,7 @@ export function DiagnosticoAmpliadoView({
             <div>
               <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;gap:6px;">
                 <span style="font-size:13px;font-weight:700;color:#0f172a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(sk.nome)}</span>
-                <span style="background:${tier.badgeBg};color:${tier.color};border-radius:10px;padding:2px 8px;font-size:10px;font-weight:800;letter-spacing:0.4px;text-transform:uppercase;flex-shrink:0;">${tier.level}</span>
+                <span style="background:${tier.badgeBg};color:${tier.color};border-radius:10px;padding:2px 8px;font-size:9.5px;font-weight:800;letter-spacing:0.3px;text-transform:uppercase;flex-shrink:0;">${tier.level}</span>
               </div>
               <div style="font-size:11px;color:#475569;line-height:1.45;margin-bottom:10px;">
                 ${esc(sk.descricao)}
@@ -653,7 +713,8 @@ export function DiagnosticoAmpliadoView({
                 <span style="font-size:14px;font-weight:800;color:${tier.color};">${tier.index}<span style="font-size:10px;font-weight:600;color:#94a3b8;">/100</span></span>
                 <span style="font-size:11px;font-weight:600;color:#64748b;">${sk.pontos} pts</span>
               </div>
-              <div style="height:7px;width:100%;background:#e2e8f0;border-radius:6px;overflow:hidden;">
+              <div style="position:relative;height:7px;width:100%;background:#e2e8f0;border-radius:6px;overflow:hidden;">
+                ${ticksHtml}
                 <div style="height:100%;width:${tier.barPct}%;background:${tier.color};border-radius:6px;"></div>
               </div>
             </div>
@@ -727,21 +788,71 @@ export function DiagnosticoAmpliadoView({
       .join("");
 
     return `
-  <!-- HEADER -->
-  <div style="display:flex;align-items:center;gap:16px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:14px;padding:16px 20px;margin-bottom:22px;">
-    ${
-      avatarUrl
-        ? `<img src="${esc(avatarUrl)}" alt="${esc(diagInd.nome)}" style="width:56px;height:56px;border-radius:999px;border:2.5px solid #ea580c;object-fit:cover;flex-shrink:0;" />`
-        : `<div style="width:56px;height:56px;border-radius:999px;border:2.5px solid #ea580c;background:#fff7ed;color:#ea580c;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:20px;flex-shrink:0;">${esc(diagInd.nome.charAt(0))}</div>`
-    }
-    <div>
-      <div style="font-size:20px;font-weight:800;letter-spacing:-0.3px;color:#0f172a;">
-        Diagnóstico Individual: <span style="color:#ea580c;">${esc(diagInd.nome)}</span>
+  <!-- VISÃO RÁPIDA — BOX ÚNICO (BENTO GRID COMPACTO) -->
+  <div class="avoid-break" style="border:1px solid #e2e8f0;border-radius:14px;overflow:hidden;background:#ffffff;margin-bottom:20px;">
+    <!-- TOPO: IDENTIDADE + SELO KAN -->
+    <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:14px;background:#f8fafc;border-bottom:1px solid #e2e8f0;padding:14px 18px;">
+      <div style="display:flex;align-items:flex-start;gap:14px;min-width:0;flex:1;">
+        ${
+          avatarUrl
+            ? `<img src="${esc(avatarUrl)}" alt="${esc(diagInd.nome)}" style="width:54px;height:54px;border-radius:999px;border:1.5px solid #cbd5e1;object-fit:cover;flex-shrink:0;" />`
+            : `<div style="width:54px;height:54px;border-radius:999px;border:1.5px solid #cbd5e1;background:#f1f5f9;color:#475569;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:18px;flex-shrink:0;">${esc(diagInd.nome.charAt(0))}</div>`
+        }
+        <div style="min-width:0;flex:1;">
+          <div style="font-size:17px;font-weight:800;letter-spacing:-0.3px;color:#0f172a;line-height:1.2;">
+            ${esc(diagInd.nome)}
+          </div>
+          <div style="margin-top:2px;font-size:11px;color:#64748b;font-weight:500;">
+            ${esc(cargo)}${dataNasc ? ` · ${esc(dataNasc)}` : ""}
+          </div>
+          <div style="margin-top:5px;font-size:11.5px;color:#475569;line-height:1.4;">
+            <strong style="color:#0f172a;">&ldquo;${esc(diagInd.perfil_predominante)}&rdquo;</strong>${diagInd.resumo ? ` — ${esc(diagInd.resumo)}` : ""}
+          </div>
+        </div>
       </div>
-      <div style="margin-top:4px;font-size:12px;color:#64748b;font-weight:500;">
-        ${dataNasc ? `Nascimento: <strong style="color:#1e293b;">${esc(dataNasc)}</strong> • ` : ""}${esc(cargo)}
+      <div style="display:inline-flex;align-items:center;gap:5px;border:1px solid rgba(251,146,60,0.45);background:#fff7ed;color:#ea580c;border-radius:8px;padding:4px 10px;font-size:10.5px;font-weight:800;letter-spacing:0.4px;text-transform:uppercase;flex-shrink:0;">
+        ${getKanSvgHtml(diagInd.kan_nome, "#ea580c", 13)}
+        <span>KAN: ${esc(diagInd.kan_nome)}</span>
       </div>
     </div>
+
+    <!-- MIOLO: BENTO GRID 3 COLUNAS -->
+    <table style="width:100%;border-collapse:collapse;">
+      <tbody>
+        <tr>
+          <td style="width:34%;padding:14px 16px;border-right:1px solid #e2e8f0;vertical-align:top;">
+            <div style="font-size:9.5px;font-weight:800;letter-spacing:0.6px;text-transform:uppercase;color:#94a3b8;margin-bottom:8px;">1. Motor &amp; Contexto</div>
+            <div style="font-size:10.5px;font-weight:700;color:#334155;margin-bottom:2px;">⚡ Forças Centrais</div>
+            <div style="font-size:11px;color:#475569;line-height:1.4;margin-bottom:10px;">${esc(diagInd.forcas)}</div>
+            <div style="font-size:10.5px;font-weight:700;color:#334155;margin-bottom:2px;">🧭 Onde Brilha Mais</div>
+            <div style="font-size:11px;color:#475569;line-height:1.4;">${esc(diagInd.contexto)}</div>
+          </td>
+          <td style="width:39%;padding:14px 16px;border-right:1px solid #e2e8f0;vertical-align:top;">
+            <div style="font-size:9.5px;font-weight:800;letter-spacing:0.6px;text-transform:uppercase;color:#94a3b8;margin-bottom:8px;">2. Eixos Dominantes</div>
+            ${bentoTop3EixosHtml}
+          </td>
+          <td style="width:27%;padding:14px 16px;vertical-align:top;">
+            <div style="font-size:9.5px;font-weight:800;letter-spacing:0.6px;text-transform:uppercase;color:#94a3b8;margin-bottom:8px;">3. Top Soft Skills</div>
+            ${bentoTop4SkillsHtml}
+            ${
+              extraSkillsPdf.length > 0 && extraTierPdf
+                ? `<div style="margin-top:8px;display:inline-block;border:1px solid #e2e8f0;background:#f8fafc;border-radius:6px;padding:3px 7px;font-size:10px;font-weight:600;color:#475569;">+${extraSkillsPdf.length} competências: <strong style="color:${extraTierPdf.color};">${extraTierPdf.level}</strong></div>`
+                : ""
+            }
+          </td>
+        </tr>
+      </tbody>
+    </table>
+
+    <!-- BASE: FAIXA DE ALERTA SUTIL -->
+    ${
+      diagInd.risco_prior || diagInd.desc_risco
+        ? `<div style="border-top:1px solid #fecaca;background:#fef2f2;padding:10px 16px;font-size:11px;line-height:1.45;color:#7f1d1d;">
+            <strong style="text-transform:uppercase;letter-spacing:0.3px;color:#991b1b;">⚠ Atenção / Risco Prioritário:</strong>
+            ${diagInd.risco_prior ? ` <strong>${esc(diagInd.risco_prior)}${diagInd.desc_risco ? " — " : ""}</strong>` : " "}${esc(diagInd.desc_risco)}
+          </div>`
+        : ""
+    }
   </div>
 
   <!-- SEÇÃO 1: RESUMO -->
@@ -792,19 +903,33 @@ export function DiagnosticoAmpliadoView({
   <div class="avoid-break" style="display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-bottom:12px;">
     <div style="border:1.5px solid #fb923c;border-radius:14px;padding:16px;background:#ffffff;">
       <div style="font-size:14px;font-weight:800;color:#0f172a;">Eixos Comportamentais</div>
-      <div style="font-size:11px;color:#64748b;margin-bottom:12px;">${activeEixosRows.length} eixos</div>
+      <div style="font-size:11px;color:#64748b;margin-bottom:12px;">${activeEixosRows.length} eixos ativos · Índice KAN (0–100)</div>
       ${eixosBarsHtml}
     </div>
     <div style="border:1.5px solid #38bdf8;border-radius:14px;padding:16px;background:#ffffff;">
       <div style="font-size:14px;font-weight:800;color:#0f172a;">Soft Skills Predominantes</div>
-      <div style="font-size:11px;color:#64748b;margin-bottom:12px;">Top 8 soft skills</div>
+      <div style="font-size:11px;color:#64748b;margin-bottom:12px;">${
+        allTop8SameScore
+          ? "Top 8 competências ranqueadas por afinidade com os eixos"
+          : "Top 8 soft skills · Índice KAN (0–100)"
+      }</div>
       ${skillsBarsHtml}
     </div>
   </div>
 
-  <p style="font-size:11px;color:#64748b;line-height:1.5;margin:0 0 24px 0;">
-    Resultado consolidado dos eixos predominantes (Perfil <strong>${esc(diagInd.perfil_top)}</strong> ➔ Eixo <strong>${esc(diagInd.eixo_perfil_top)}</strong> | Categoria <strong>${esc(diagInd.cat_top)}</strong> ➔ Eixo <strong>${esc(diagInd.eixo_cat_top)}</strong>). Classificação: <strong>Alta (Laranja)</strong>, <strong>Média (Amarelo)</strong> e <strong>Baixa (Vermelho)</strong>.
-  </p>
+  <div style="font-size:10.5px;color:#64748b;line-height:1.6;margin:0 0 22px 0;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:10px 14px;">
+    <div>
+      Resultado consolidado dos eixos predominantes (Perfil <strong style="color:#0f172a;">${esc(diagInd.perfil_top)}</strong> ➔ Eixo <strong style="color:#0f172a;">${esc(diagInd.eixo_perfil_top)}</strong> | Categoria <strong style="color:#0f172a;">${esc(diagInd.cat_top)}</strong> ➔ Eixo <strong style="color:#0f172a;">${esc(diagInd.eixo_cat_top)}</strong>).
+    </div>
+    <div style="margin-top:6px;display:flex;flex-wrap:wrap;align-items:center;gap:10px;">
+      <span style="font-weight:700;color:#334155;">Escala KAN (0–100):</span>
+      <span><span style="display:inline-block;width:7px;height:7px;border-radius:999px;background:#94A3B8;margin-right:4px;"></span><strong style="color:#64748b;">Latente</strong> (0)</span>
+      <span><span style="display:inline-block;width:7px;height:7px;border-radius:999px;background:#64748B;margin-right:4px;"></span><strong style="color:#475569;">Em Desenvolvimento</strong> (1–19)</span>
+      <span><span style="display:inline-block;width:7px;height:7px;border-radius:999px;background:#F59E0B;margin-right:4px;"></span><strong style="color:#b45309;">Moderado</strong> (20–39)</span>
+      <span><span style="display:inline-block;width:7px;height:7px;border-radius:999px;background:#0284C7;margin-right:4px;"></span><strong style="color:#0369a1;">Alto</strong> (40–73)</span>
+      <span><span style="display:inline-block;width:7px;height:7px;border-radius:999px;background:#10B981;margin-right:4px;"></span><strong style="color:#047857;">Dominante</strong> (74–100)</span>
+    </div>
+  </div>
 
   <!-- DETALHAMENTO DOS 9 EIXOS EM CARDS -->
   <div class="avoid-break" style="border:1px solid #e2e8f0;border-radius:14px;padding:18px;background:#ffffff;margin-bottom:24px;">
