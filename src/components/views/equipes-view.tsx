@@ -471,6 +471,7 @@ export function EquipesView({
   const [loadingHarmoniaEqKey, setLoadingHarmoniaEqKey] = useState<
     string | null
   >(null);
+  const [harmoniaRetrySeq, setHarmoniaRetrySeq] = useState(0);
 
   useEffect(() => {
     if (!openTrianglesId) return;
@@ -478,10 +479,13 @@ export function EquipesView({
     if (!activeEq || activeEq.bloqueada_por_plano) return;
 
     const membrosResolvidos = activeEq.membros
-      .map((m) =>
-        talentos.find(
-          (t) => t.nome.trim().toLowerCase() === m.nome.trim().toLowerCase()
-        )
+      .map(
+        (m) =>
+          talentos.find((t) => t.nome === m.nome) ||
+          talentos.find(
+            (t) => t.nome.trim().toLowerCase() === m.nome.trim().toLowerCase()
+          ) ||
+          talentos.find((t) => normText(t.nome) === normText(m.nome))
       )
       .filter((t): t is TalentoProfile => Boolean(t));
 
@@ -535,7 +539,7 @@ export function EquipesView({
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [openTrianglesId, equipes, talentos]);
+  }, [openTrianglesId, equipes, talentos, harmoniaRetrySeq]);
   const [hoveredCell, setHoveredCell] = useState<{
     membro: string;
     cargo: string;
@@ -1305,6 +1309,7 @@ export function EquipesView({
                       t.nome.trim().toLowerCase() ===
                       m.nome.trim().toLowerCase()
                   ) ||
+                  talentos.find((t) => normText(t.nome) === normText(m.nome)) ||
                   null
                 );
               })
@@ -2276,6 +2281,18 @@ export function EquipesView({
                                     <span className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 px-3 py-1.5 text-xs font-semibold text-slate-500">
                                       Adicione 2+ membros para pontuar
                                     </span>
+                                  ) : !harmData ? (
+                                    <Button
+                                      type="button"
+                                      variant="outline"
+                                      size="sm"
+                                      onClick={() =>
+                                        setHarmoniaRetrySeq((s) => s + 1)
+                                      }
+                                      className="text-xs font-semibold"
+                                    >
+                                      Recalcular Harmonia
+                                    </Button>
                                   ) : (
                                     <div className="text-right">
                                       <div
