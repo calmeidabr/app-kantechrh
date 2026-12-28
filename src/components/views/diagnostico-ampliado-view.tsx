@@ -38,6 +38,7 @@ import {
   openEquipePdfPrintWindow,
   type EquipePdfHarmonia,
 } from "@/lib/equipe-pdf";
+import { getKanScaleTier, KAN_SCALE_TICKS } from "@/lib/kan-scale";
 
 export interface DiagnosticoAmpliadoResponse {
   nome: string;
@@ -451,14 +452,59 @@ export function DiagnosticoAmpliadoView({
     return EIXOS_RESUMO_ORDEM.map((eNome) => ({
       nome: eNome,
       pts: diagInd.score_eixos[eNome] || 0,
-    })).filter((r) => r.pts > 0);
+    }))
+      .filter((r) => r.pts > 0)
+      .sort((a, b) => b.pts - a.pts);
   }, [diagInd]);
 
-  const top8SoftSkills = useMemo(() => {
+  const top8SoftSkillsEnriched = useMemo(() => {
     if (!diagInd?.sorted_skills) return [];
-    const pos = diagInd.sorted_skills.filter((s) => s[1] > 0).slice(0, 8);
-    return pos.length > 0 ? pos : diagInd.sorted_skills.slice(0, 8);
+    // Mapear qual eixo mais forte contribuiu para cada soft skill (desempate por aderência real)
+    const eixoPorSkill = new Map<string, { eixo: string; eixoPts: number }>();
+    for (const det of diagInd.detalhes_atributos_list || []) {
+      const eixo = (det.Eixo || "").trim();
+      const eixoPts = eixo && eixo !== "N/D" ? diagInd.score_eixos?.[eixo] || 0 : 0;
+      const skStr = det["Soft Skills"] || "";
+      if (!skStr || skStr === "N/D") continue;
+      for (const rawSk of skStr.split(",")) {
+        const sk = rawSk.trim();
+        if (!sk) continue;
+        const prev = eixoPorSkill.get(sk);
+        if (!prev || eixoPts > prev.eixoPts) {
+          eixoPorSkill.set(sk, { eixo, eixoPts });
+        }
+      }
+    }
+
+    const base = diagInd.sorted_skills.filter((s) => s[1] > 0);
+    const list = base.length > 0 ? base : diagInd.sorted_skills;
+    return [...list]
+      .map(([nome, pts]) => {
+        const ref = eixoPorSkill.get(nome);
+        return {
+          nome,
+          pts,
+          eixoOrigem: ref?.eixo || "",
+          eixoPts: ref?.eixoPts || 0,
+        };
+      })
+      .sort((a, b) => {
+        if (b.pts !== a.pts) return b.pts - a.pts;
+        return b.eixoPts - a.eixoPts;
+      })
+      .slice(0, 8);
   }, [diagInd]);
+
+  const top8SoftSkills = useMemo<[string, number][]>(
+    () => top8SoftSkillsEnriched.map((s) => [s.nome, s.pts]),
+    [top8SoftSkillsEnriched]
+  );
+
+  const allTop8SameScore = useMemo(() => {
+    if (top8SoftSkillsEnriched.length <= 1) return false;
+    const unique = new Set(top8SoftSkillsEnriched.map((s) => s.pts));
+    return unique.size === 1;
+  }, [top8SoftSkillsEnriched]);
 
   const refMaxSk = useMemo(() => {
     if (!top8SoftSkills.length) return 600;
@@ -513,48 +559,42 @@ export function DiagnosticoAmpliadoView({
 
     const eixosBarsHtml = activeEixosRows
       .map((row) => {
-        const isHigh = row.pts >= 300;
-        const isMed = row.pts >= 100 && row.pts < 300;
-        const barColor = isHigh ? "#f97316" : isMed ? "#eab308" : "#ef4444";
-        const textColor = isHigh ? "#c2410c" : isMed ? "#a16207" : "#dc2626";
-        const label = isHigh ? "Alta" : isMed ? "Média" : "Baixa";
-        const pct = Math.min(
-          100,
-          Math.max(4, Math.round((row.pts / refMaxScore) * 100))
-        );
+        const tier = getKanScaleTier(row.pts);
         return `
           <div style="margin-bottom:10px;">
             <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:4px;">
               <span style="font-size:12px;font-weight:600;color:#1e293b;">${esc(row.nome)}</span>
-              <span style="font-size:11px;font-weight:700;color:${textColor};">${label}</span>
+              <span style="font-size:11px;font-weight:700;color:${tier.color};">${tier.index} · ${tier.level}</span>
             </div>
-            <div style="height:6px;width:100%;background:#e2e8f0;border-radius:999px;overflow:hidden;">
-              <div style="height:100%;width:${pct}%;background:${barColor};border-radius:999px;"></div>
+            <div style="position:relative;height:6px;width:100%;background:#e2e8f0;border-radius:999px;overflow:hidden;">
+              <div style="height:100%;width:${tier.barPct}%;background:${tier.color};border-radius:999px;"></div>
             </div>
           </div>
         `;
       })
       .join("");
 
-    const skillsBarsHtml = top8SoftSkills
-      .map(([skNome, skPts]) => {
-        const isHigh = skPts >= 300;
-        const isMed = skPts >= 100 && skPts < 300;
-        const barColor = isHigh ? "#f97316" : isMed ? "#eab308" : "#ef4444";
-        const textColor = isHigh ? "#c2410c" : isMed ? "#a16207" : "#dc2626";
-        const label = isHigh ? "Alta" : isMed ? "Média" : "Baixa";
-        const pct =
-          skPts >= 100
-            ? Math.min(100, Math.max(4, Math.round((skPts / refMaxSk) * 100)))
-            : 4;
+    const skillsBarsHtml = top8SoftSkillsEnriched
+      .map((sk, idx) => {
+        const tier = getKanScaleTier(sk.pts);
+        if (allTop8SameScore) {
+          return `
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:5px 8px;margin-bottom:6px;border-radius:8px;background:#f8fafc;border:1px solid #e2e8f0;">
+              <span style="font-size:11.5px;font-weight:600;color:#1e293b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+                <span style="color:#94a3b8;font-weight:700;margin-right:4px;">#${idx + 1}</span>${esc(sk.nome)}
+              </span>
+              <span style="font-size:10px;font-weight:700;color:${tier.color};background:${tier.badgeBg};border-radius:999px;padding:1px 7px;flex-shrink:0;">${tier.index} · ${tier.level}</span>
+            </div>
+          `;
+        }
         return `
           <div style="margin-bottom:10px;">
             <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:4px;gap:8px;">
-              <span style="font-size:12px;font-weight:600;color:#1e293b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(skNome)}</span>
-              <span style="font-size:11px;font-weight:700;color:${textColor};flex-shrink:0;">${label}</span>
+              <span style="font-size:12px;font-weight:600;color:#1e293b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(sk.nome)}</span>
+              <span style="font-size:11px;font-weight:700;color:${tier.color};flex-shrink:0;">${tier.index} · ${tier.level}</span>
             </div>
-            <div style="height:6px;width:100%;background:#e2e8f0;border-radius:999px;overflow:hidden;">
-              <div style="height:100%;width:${pct}%;background:${barColor};border-radius:999px;"></div>
+            <div style="position:relative;height:6px;width:100%;background:#e2e8f0;border-radius:999px;overflow:hidden;">
+              <div style="height:100%;width:${tier.barPct}%;background:${tier.color};border-radius:999px;"></div>
             </div>
           </div>
         `;
@@ -564,42 +604,22 @@ export function DiagnosticoAmpliadoView({
     const cards9EixosHtml = (diagInd.eixos_config || [])
       .map((eItem) => {
         const pts = diagInd.score_eixos[eItem.nome] || 0;
-        const isAlta = pts >= 300;
-        const isMedia = pts >= 100 && pts < 300;
-        const nivel = isAlta ? "ALTA" : isMedia ? "MÉDIA" : "BAIXA";
-        const badgeBg = isAlta
-          ? "#d1fae5"
-          : isMedia
-          ? "#fef3c7"
-          : "#f1f5f9";
-        const badgeText = isAlta
-          ? "#059669"
-          : isMedia
-          ? "#d97706"
-          : "#64748b";
-        const barColorD = isAlta
-          ? "#10b981"
-          : isMedia
-          ? "#f59e0b"
-          : "#64748b";
-        const barPctD =
-          pts > 0
-            ? Math.min(100, Math.max(8, Math.round((pts / maxEixoVal) * 100)))
-            : 4;
+        const tier = getKanScaleTier(pts);
         return `
           <div style="border:1px solid #e2e8f0;border-radius:12px;background:#f8fafc;padding:14px;">
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;gap:6px;">
               <span style="font-size:13px;font-weight:700;color:#0f172a;">${esc(eItem.nome)}</span>
-              <span style="background:${badgeBg};color:${badgeText};border-radius:10px;padding:2px 8px;font-size:10px;font-weight:800;letter-spacing:0.5px;">${nivel}</span>
+              <span style="background:${tier.badgeBg};color:${tier.color};border-radius:10px;padding:2px 8px;font-size:10px;font-weight:800;letter-spacing:0.4px;text-transform:uppercase;flex-shrink:0;">${tier.level}</span>
             </div>
             <div style="font-size:11px;color:#64748b;line-height:1.35;min-height:30px;margin-bottom:8px;">
               ${esc(eItem.desc)}
             </div>
-            <div style="margin-bottom:6px;">
-              <span style="font-size:16px;font-weight:800;color:${barColorD};">${pts} <span style="font-size:11px;font-weight:500;color:#94a3b8;">pts</span></span>
+            <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px;">
+              <span style="font-size:16px;font-weight:800;color:${tier.color};">${tier.index}<span style="font-size:10px;font-weight:600;color:#94a3b8;">/100</span></span>
+              <span style="font-size:11px;font-weight:600;color:#64748b;">${pts} pts</span>
             </div>
             <div style="height:7px;width:100%;background:#e2e8f0;border-radius:6px;overflow:hidden;">
-              <div style="height:100%;width:${barPctD}%;background:${barColorD};border-radius:6px;"></div>
+              <div style="height:100%;width:${tier.barPct}%;background:${tier.color};border-radius:6px;"></div>
             </div>
           </div>
         `;
@@ -617,37 +637,13 @@ export function DiagnosticoAmpliadoView({
 
     const cardsSoftSkillsHtml = softSkillsListaPdf
       .map((sk) => {
-        const isAlta = sk.pontos >= 300;
-        const isMedia = sk.pontos >= 100 && sk.pontos < 300;
-        const nivel = isAlta ? "ALTA" : isMedia ? "MÉDIA" : "BAIXA";
-        const badgeBg = isAlta
-          ? "#d1fae5"
-          : isMedia
-          ? "#fef3c7"
-          : "#f1f5f9";
-        const badgeText = isAlta
-          ? "#059669"
-          : isMedia
-          ? "#d97706"
-          : "#64748b";
-        const barColorD = isAlta
-          ? "#10b981"
-          : isMedia
-          ? "#f59e0b"
-          : "#64748b";
-        const barPctD =
-          sk.pontos > 0
-            ? Math.min(
-                100,
-                Math.max(8, Math.round((sk.pontos / (refMaxSk || 450)) * 100))
-              )
-            : 4;
+        const tier = getKanScaleTier(sk.pontos);
         return `
           <div style="border:1px solid #e2e8f0;border-radius:12px;background:#f8fafc;padding:14px;display:flex;flex-direction:column;justify-content:space-between;">
             <div>
               <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;gap:6px;">
                 <span style="font-size:13px;font-weight:700;color:#0f172a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(sk.nome)}</span>
-                <span style="background:${badgeBg};color:${badgeText};border-radius:10px;padding:2px 8px;font-size:10px;font-weight:800;letter-spacing:0.5px;flex-shrink:0;">${nivel}</span>
+                <span style="background:${tier.badgeBg};color:${tier.color};border-radius:10px;padding:2px 8px;font-size:10px;font-weight:800;letter-spacing:0.4px;text-transform:uppercase;flex-shrink:0;">${tier.level}</span>
               </div>
               <div style="font-size:11px;color:#475569;line-height:1.45;margin-bottom:10px;">
                 ${esc(sk.descricao)}
@@ -655,11 +651,11 @@ export function DiagnosticoAmpliadoView({
             </div>
             <div style="border-top:1px solid #e2e8f0;padding-top:8px;">
               <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:4px;">
-                <span style="font-size:10px;color:#94a3b8;font-weight:600;text-transform:uppercase;">Pontuação:</span>
-                <span style="font-size:15px;font-weight:800;color:${barColorD};">${sk.pontos} <span style="font-size:11px;font-weight:500;color:#94a3b8;">pts</span></span>
+                <span style="font-size:14px;font-weight:800;color:${tier.color};">${tier.index}<span style="font-size:10px;font-weight:600;color:#94a3b8;">/100</span></span>
+                <span style="font-size:11px;font-weight:600;color:#64748b;">${sk.pontos} pts</span>
               </div>
               <div style="height:7px;width:100%;background:#e2e8f0;border-radius:6px;overflow:hidden;">
-                <div style="height:100%;width:${barPctD}%;background:${barColorD};border-radius:6px;"></div>
+                <div style="height:100%;width:${tier.barPct}%;background:${tier.color};border-radius:6px;"></div>
               </div>
             </div>
           </div>
@@ -2093,52 +2089,53 @@ export function DiagnosticoAmpliadoView({
 
               {/* 3. DOIS CARDS LADO A LADO: EIXOS COMPORTAMENTAIS & SOFT SKILLS PREDOMINANTES */}
               <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-                {/* Card Esquerdo: Eixos Comportamentais */}
-                <div className="w-full max-w-[420px] rounded-xl border-[1.2px] border-[#fb923c] bg-white dark:bg-[#0d111d] p-4 shadow-2xs">
-                  <div className="text-sm font-extrabold tracking-tight text-slate-900 dark:text-white">
-                    Eixos Comportamentais
-                  </div>
-                  <div className="mb-3 text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                    {activeEixosRows.length} eixos
+                {/* Card Esquerdo: Eixos Comportamentais (Escala Normalizada 0–100 + 5 Faixas Semânticas) */}
+                <div className="w-full max-w-[440px] rounded-xl border-[1.2px] border-[#fb923c] bg-white dark:bg-[#0d111d] p-4 shadow-2xs">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <div className="text-sm font-extrabold tracking-tight text-slate-900 dark:text-white">
+                        Eixos Comportamentais
+                      </div>
+                      <div className="mb-3 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                        {activeEixosRows.length} eixos ativos · Índice KAN (0–100)
+                      </div>
+                    </div>
                   </div>
 
-                  <div className="space-y-2.5">
+                  <div className="space-y-3">
                     {activeEixosRows.length > 0 ? (
                       activeEixosRows.map((row) => {
-                        const isHigh = row.pts >= 300;
-                        const isMed = row.pts >= 100 && row.pts < 300;
-                        const barColor = isHigh
-                          ? "#f97316"
-                          : isMed
-                          ? "#eab308"
-                          : "#ef4444";
-                        const textColor = isHigh
-                          ? "text-[#c2410c] dark:text-[#fb923c]"
-                          : isMed
-                          ? "text-[#a16207] dark:text-[#facc15]"
-                          : "text-[#dc2626] dark:text-[#f87171]";
-                        const pct = Math.min(
-                          100,
-                          Math.max(4, Math.round((row.pts / refMaxScore) * 100))
-                        );
+                        const tier = getKanScaleTier(row.pts);
                         return (
                           <div key={row.nome}>
-                            <div className="mb-1 flex items-baseline justify-between">
+                            <div className="mb-1 flex items-baseline justify-between gap-2">
                               <span className="text-xs font-semibold text-slate-800 dark:text-slate-200">
                                 {row.nome}
                               </span>
                               <span
-                                className={`text-[11px] font-bold ${textColor}`}
+                                className="inline-flex items-center gap-1 text-[11px] font-bold"
+                                style={{ color: tier.color }}
+                                title={`${row.pts} pts (${tier.index}/100)`}
                               >
-                                {isHigh ? "Alta" : isMed ? "Média" : "Baixa"}
+                                <span className="font-mono">{tier.index}</span>
+                                <span className="opacity-50">·</span>
+                                <span>{tier.level}</span>
                               </span>
                             </div>
-                            <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-400/15">
+                            <div className="relative h-2 w-full overflow-hidden rounded-full bg-slate-200/80 dark:bg-slate-800">
+                              {/* Marcadores sutis de corte: 150 (20%), 300 (40%), 550 (73%) */}
+                              {KAN_SCALE_TICKS.map((tk) => (
+                                <span
+                                  key={tk.pts}
+                                  style={{ left: `${tk.pct}%` }}
+                                  className="pointer-events-none absolute top-0 bottom-0 z-10 w-[1px] bg-white/80 dark:bg-slate-950/70"
+                                />
+                              ))}
                               <div
                                 className="h-full rounded-full transition-all duration-300"
                                 style={{
-                                  width: `${pct}%`,
-                                  backgroundColor: barColor,
+                                  width: `${tier.barPct}%`,
+                                  backgroundColor: tier.color,
                                 }}
                               />
                             </div>
@@ -2154,69 +2151,108 @@ export function DiagnosticoAmpliadoView({
                 </div>
 
                 {/* Card Direito: Soft Skills Predominantes */}
-                <div className="w-full max-w-[420px] rounded-xl border-[1.2px] border-[#38bdf8] bg-white dark:bg-[#0d111d] p-4 shadow-2xs">
+                <div className="w-full max-w-[440px] rounded-xl border-[1.2px] border-[#38bdf8] bg-white dark:bg-[#0d111d] p-4 shadow-2xs">
                   <div className="text-sm font-extrabold tracking-tight text-slate-900 dark:text-white">
                     Soft Skills Predominantes
                   </div>
                   <div className="mb-3 text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                    Top 8 soft skills
+                    {allTop8SameScore
+                      ? "Top 8 competências ranqueadas por afinidade com os eixos"
+                      : "Top 8 soft skills · Índice KAN (0–100)"}
                   </div>
 
-                  <div className="space-y-2.5">
-                    {top8SoftSkills.length > 0 ? (
-                      top8SoftSkills.map(([skNome, skPts]) => {
-                        const isHigh = skPts >= 300;
-                        const isMed = skPts >= 100 && skPts < 300;
-                        const barColor = isHigh
-                          ? "#f97316"
-                          : isMed
-                          ? "#eab308"
-                          : "#ef4444";
-                        const textColor = isHigh
-                          ? "text-[#c2410c] dark:text-[#fb923c]"
-                          : isMed
-                          ? "text-[#a16207] dark:text-[#facc15]"
-                          : "text-[#dc2626] dark:text-[#f87171]";
-                        const pct =
-                          skPts >= 100
-                            ? Math.min(
-                                100,
-                                Math.max(4, Math.round((skPts / refMaxSk) * 100))
-                              )
-                            : 4;
-                        return (
-                          <div key={skNome}>
-                            <div className="mb-1 flex items-baseline justify-between gap-2">
-                              <span
-                                className="truncate text-xs font-semibold text-slate-800 dark:text-slate-200 max-w-[230px]"
-                                title={skNome}
-                              >
-                                {skNome}
-                              </span>
-                              <span
-                                className={`shrink-0 text-[11px] font-bold ${textColor}`}
-                              >
-                                {isHigh ? "Alta" : isMed ? "Média" : "Baixa"}
-                              </span>
+                  {top8SoftSkillsEnriched.length > 0 ? (
+                    allTop8SameScore ? (
+                      /* Quando todas empatam na mesma pontuação bruta, exibir ranking limpo com afinidade em vez de barras idênticas */
+                      <div className="space-y-1.5">
+                        {top8SoftSkillsEnriched.map((sk, idx) => {
+                          const tier = getKanScaleTier(sk.pts);
+                          return (
+                            <div
+                              key={sk.nome}
+                              className="flex items-center justify-between gap-2 rounded-lg border border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50 px-2.5 py-1.5"
+                            >
+                              <div className="flex min-w-0 items-center gap-2">
+                                <span className="w-4 shrink-0 font-mono text-[10px] font-bold text-slate-400">
+                                  #{idx + 1}
+                                </span>
+                                <span
+                                  className="truncate text-xs font-semibold text-slate-800 dark:text-slate-200"
+                                  title={sk.nome}
+                                >
+                                  {sk.nome}
+                                </span>
+                              </div>
+                              <div className="flex shrink-0 items-center gap-1.5">
+                                {sk.eixoOrigem && (
+                                  <span className="hidden sm:inline-block rounded bg-white dark:bg-slate-800 border border-slate-200/70 dark:border-slate-700 px-1.5 py-0.5 text-[9px] font-semibold text-slate-500 dark:text-slate-400">
+                                    {sk.eixoOrigem}
+                                  </span>
+                                )}
+                                <span
+                                  style={{
+                                    backgroundColor: tier.badgeBg,
+                                    color: tier.color,
+                                  }}
+                                  className="rounded-full px-2 py-0.5 text-[10px] font-bold"
+                                  title={`${sk.pts} pts (${tier.index}/100)`}
+                                >
+                                  {tier.index} · {tier.level}
+                                </span>
+                              </div>
                             </div>
-                            <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-400/15">
-                              <div
-                                className="h-full rounded-full transition-all duration-300"
-                                style={{
-                                  width: `${pct}%`,
-                                  backgroundColor: barColor,
-                                }}
-                              />
-                            </div>
-                          </div>
-                        );
-                      })
-                    ) : (
-                      <div className="py-3 text-xs text-slate-400">
-                        Nenhuma soft skill mapeada.
+                          );
+                        })}
                       </div>
-                    )}
-                  </div>
+                    ) : (
+                      <div className="space-y-3">
+                        {top8SoftSkillsEnriched.map((sk) => {
+                          const tier = getKanScaleTier(sk.pts);
+                          return (
+                            <div key={sk.nome}>
+                              <div className="mb-1 flex items-baseline justify-between gap-2">
+                                <span
+                                  className="truncate text-xs font-semibold text-slate-800 dark:text-slate-200 max-w-[230px]"
+                                  title={sk.nome}
+                                >
+                                  {sk.nome}
+                                </span>
+                                <span
+                                  className="shrink-0 inline-flex items-center gap-1 text-[11px] font-bold"
+                                  style={{ color: tier.color }}
+                                  title={`${sk.pts} pts (${tier.index}/100)`}
+                                >
+                                  <span className="font-mono">{tier.index}</span>
+                                  <span className="opacity-50">·</span>
+                                  <span>{tier.level}</span>
+                                </span>
+                              </div>
+                              <div className="relative h-2 w-full overflow-hidden rounded-full bg-slate-200/80 dark:bg-slate-800">
+                                {KAN_SCALE_TICKS.map((tk) => (
+                                  <span
+                                    key={tk.pts}
+                                    style={{ left: `${tk.pct}%` }}
+                                    className="pointer-events-none absolute top-0 bottom-0 z-10 w-[1px] bg-white/80 dark:bg-slate-950/70"
+                                  />
+                                ))}
+                                <div
+                                  className="h-full rounded-full transition-all duration-300"
+                                  style={{
+                                    width: `${tier.barPct}%`,
+                                    backgroundColor: tier.color,
+                                  }}
+                                />
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )
+                  ) : (
+                    <div className="py-3 text-xs text-slate-400">
+                      Nenhuma soft skill mapeada.
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -2266,42 +2302,14 @@ export function DiagnosticoAmpliadoView({
                     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
                       {(diagInd.eixos_config || []).map((eItem) => {
                         const pts = diagInd.score_eixos[eItem.nome] || 0;
-                        const isAlta = pts >= 300;
-                        const isMedia = pts >= 100 && pts < 300;
-                        const nivel = isAlta
-                          ? "Alta"
-                          : isMedia
-                          ? "Média"
-                          : "Baixa";
-                        const badgeBg = isAlta
-                          ? "rgba(16, 185, 129, 0.2)"
-                          : isMedia
-                          ? "rgba(245, 158, 11, 0.2)"
-                          : "rgba(148, 163, 184, 0.15)";
-                        const badgeText = isAlta
-                          ? "#10b981"
-                          : isMedia
-                          ? "#f59e0b"
-                          : "#64748b";
-                        const barColorD = isAlta
-                          ? "#10b981"
-                          : isMedia
-                          ? "#f59e0b"
-                          : "#64748b";
-                        const barPctD =
-                          pts > 0
-                            ? Math.min(
-                                100,
-                                Math.max(8, Math.round((pts / maxEixoVal) * 100))
-                              )
-                            : 4;
+                        const tier = getKanScaleTier(pts);
 
                         return (
                           <div
                             key={eItem.nome}
                             className="rounded-xl border border-slate-200/90 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/50 p-4"
                           >
-                            <div className="mb-2 flex items-center justify-between">
+                            <div className="mb-2 flex items-center justify-between gap-2">
                               <span className="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-slate-100">
                                 {renderEixoIcon(
                                   eItem.icon_class,
@@ -2311,12 +2319,12 @@ export function DiagnosticoAmpliadoView({
                               </span>
                               <span
                                 style={{
-                                  backgroundColor: badgeBg,
-                                  color: badgeText,
+                                  backgroundColor: tier.badgeBg,
+                                  color: tier.color,
                                 }}
-                                className="rounded-xl px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider"
+                                className="rounded-xl px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider shrink-0"
                               >
-                                {nivel}
+                                {tier.level}
                               </span>
                             </div>
                             <div className="mb-2.5 h-8 overflow-hidden text-xs leading-snug text-slate-500 dark:text-slate-400">
@@ -2324,21 +2332,31 @@ export function DiagnosticoAmpliadoView({
                             </div>
                             <div className="mb-1.5 flex items-baseline justify-between">
                               <span
-                                className="text-lg font-extrabold"
-                                style={{ color: barColorD }}
+                                className="text-lg font-extrabold font-mono"
+                                style={{ color: tier.color }}
                               >
-                                {pts}{" "}
-                                <span className="text-xs font-medium text-slate-400">
-                                  pts
+                                {tier.index}
+                                <span className="text-[11px] font-medium text-slate-400">
+                                  /100
                                 </span>
                               </span>
+                              <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                                {pts} pts
+                              </span>
                             </div>
-                            <div className="h-2 w-full overflow-hidden rounded-md bg-slate-200 dark:bg-slate-800">
+                            <div className="relative h-2 w-full overflow-hidden rounded-md bg-slate-200 dark:bg-slate-800">
+                              {KAN_SCALE_TICKS.map((tk) => (
+                                <span
+                                  key={tk.pts}
+                                  style={{ left: `${tk.pct}%` }}
+                                  className="pointer-events-none absolute top-0 bottom-0 z-10 w-[1px] bg-white/80 dark:bg-slate-950/70"
+                                />
+                              ))}
                               <div
                                 className="h-full rounded-md transition-all duration-300"
                                 style={{
-                                  width: `${barPctD}%`,
-                                  backgroundColor: barColorD,
+                                  width: `${tier.barPct}%`,
+                                  backgroundColor: tier.color,
                                 }}
                               />
                             </div>
@@ -2384,35 +2402,7 @@ export function DiagnosticoAmpliadoView({
                             "Competência comportamental mapeada no perfil, impulsionando a eficiência operacional e a sinergia em equipe.",
                         }))
                       ).map((sk) => {
-                        const isAlta = sk.pontos >= 300;
-                        const isMedia = sk.pontos >= 100 && sk.pontos < 300;
-                        const nivel = isAlta
-                          ? "Alta"
-                          : isMedia
-                          ? "Média"
-                          : "Baixa";
-                        const badgeBg = isAlta
-                          ? "rgba(16, 185, 129, 0.2)"
-                          : isMedia
-                          ? "rgba(245, 158, 11, 0.2)"
-                          : "rgba(148, 163, 184, 0.15)";
-                        const badgeText = isAlta
-                          ? "#10b981"
-                          : isMedia
-                          ? "#f59e0b"
-                          : "#64748b";
-                        const barColorD = isAlta
-                          ? "#10b981"
-                          : isMedia
-                          ? "#f59e0b"
-                          : "#64748b";
-                        const barPctD =
-                          sk.pontos > 0
-                            ? Math.min(
-                                100,
-                                Math.max(8, Math.round((sk.pontos / (refMaxSk || 450)) * 100))
-                              )
-                            : 4;
+                        const tier = getKanScaleTier(sk.pontos);
 
                         return (
                           <div
@@ -2426,12 +2416,12 @@ export function DiagnosticoAmpliadoView({
                                 </span>
                                 <span
                                   style={{
-                                    backgroundColor: badgeBg,
-                                    color: badgeText,
+                                    backgroundColor: tier.badgeBg,
+                                    color: tier.color,
                                   }}
                                   className="rounded-xl px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider shrink-0"
                                 >
-                                  {nivel}
+                                  {tier.level}
                                 </span>
                               </div>
                               <div className="mb-3 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
@@ -2441,25 +2431,32 @@ export function DiagnosticoAmpliadoView({
 
                             <div className="pt-2 border-t border-slate-200/60 dark:border-slate-800/80">
                               <div className="mb-1.5 flex items-baseline justify-between">
-                                <span className="text-[11px] font-medium text-slate-400">
-                                  Pontuação atingida:
-                                </span>
                                 <span
-                                  className="text-base font-extrabold"
-                                  style={{ color: barColorD }}
+                                  className="text-base font-extrabold font-mono"
+                                  style={{ color: tier.color }}
                                 >
-                                  {sk.pontos}{" "}
-                                  <span className="text-xs font-medium text-slate-400">
-                                    pts
+                                  {tier.index}
+                                  <span className="text-[11px] font-medium text-slate-400">
+                                    /100
                                   </span>
                                 </span>
+                                <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                                  {sk.pontos} pts
+                                </span>
                               </div>
-                              <div className="h-2 w-full overflow-hidden rounded-md bg-slate-200 dark:bg-slate-800">
+                              <div className="relative h-2 w-full overflow-hidden rounded-md bg-slate-200 dark:bg-slate-800">
+                                {KAN_SCALE_TICKS.map((tk) => (
+                                  <span
+                                    key={tk.pts}
+                                    style={{ left: `${tk.pct}%` }}
+                                    className="pointer-events-none absolute top-0 bottom-0 z-10 w-[1px] bg-white/80 dark:bg-slate-950/70"
+                                  />
+                                ))}
                                 <div
                                   className="h-full rounded-md transition-all duration-300"
                                   style={{
-                                    width: `${barPctD}%`,
-                                    backgroundColor: barColorD,
+                                    width: `${tier.barPct}%`,
+                                    backgroundColor: tier.color,
                                   }}
                                 />
                               </div>

@@ -43,6 +43,7 @@ import {
   CATEGORIAS_OPCOES,
   DetalheAtributoAuditoria,
 } from "@/lib/mock-data";
+import { getKanScaleTier } from "@/lib/kan-scale";
 import { KanTrianglesSvg } from "@/components/kan-triangles-svg";
 import { DiagnosticoAmpliadoView } from "@/components/views/diagnostico-ampliado-view";
 import { AdminTabelasEditor } from "@/components/views/admin-tabelas-editor";
@@ -2094,28 +2095,6 @@ export function PainelControleView({
 
               {/* 4. Matriz de Auditoria — Soft Skills & 5. Eixos Comportamentais */}
               {(() => {
-                const getNivelStatus = (pts: number) => {
-                  if (pts >= 300) {
-                    return {
-                      label: "Alta",
-                      badgeClass:
-                        "border-emerald-500/35 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300",
-                    };
-                  }
-                  if (pts >= 100) {
-                    return {
-                      label: "Média",
-                      badgeClass:
-                        "border-amber-500/35 bg-amber-500/15 text-amber-700 dark:text-amber-300",
-                    };
-                  }
-                  return {
-                    label: "Baixa",
-                    badgeClass:
-                      "border-slate-400/35 bg-slate-500/15 text-slate-600 dark:text-slate-400",
-                  };
-                };
-
                 const softSkillsList =
                   auditDiagAmpliado?.soft_skills_detalhadas &&
                   auditDiagAmpliado.soft_skills_detalhadas.length > 0
@@ -2143,22 +2122,27 @@ export function PainelControleView({
                   }
                 }
 
-                const altaSkCount = softSkillsList.filter((s) => s.pontos >= 300).length;
-                const mediaSkCount = softSkillsList.filter(
-                  (s) => s.pontos >= 100 && s.pontos < 300
+                const domSkCount = softSkillsList.filter((s) => s.pontos >= 550).length;
+                const altoSkCount = softSkillsList.filter(
+                  (s) => s.pontos >= 300 && s.pontos < 550
                 ).length;
-                const baixaSkCount = softSkillsList.filter((s) => s.pontos < 100).length;
+                const modSkCount = softSkillsList.filter(
+                  (s) => s.pontos >= 150 && s.pontos < 300
+                ).length;
 
                 const eixosList = Object.entries(
                   auditDiagAmpliado?.score_eixos ||
                     calcularScoresEixos(auditTalento)
                 ).sort((a, b) => b[1] - a[1]);
 
-                const altaEixoCount = eixosList.filter(([, pts]) => pts >= 300).length;
-                const mediaEixoCount = eixosList.filter(
-                  ([, pts]) => pts >= 100 && pts < 300
+                const domEixoCount = eixosList.filter(([, pts]) => pts >= 550).length;
+                const altoEixoCount = eixosList.filter(
+                  ([, pts]) => pts >= 300 && pts < 550
                 ).length;
-                const baixaEixoCount = eixosList.filter(([, pts]) => pts < 100).length;
+                const modEixoCount = eixosList.filter(
+                  ([, pts]) => pts >= 150 && pts < 300
+                ).length;
+                const latenteEixoCount = eixosList.filter(([, pts]) => pts < 150).length;
 
                 const eixosMatrix = auditDiagAmpliado?.score_eixos_matrix;
                 const colunasEixos = [
@@ -2193,13 +2177,13 @@ export function PainelControleView({
                           ) : (
                             <>
                               <Badge className="bg-emerald-600 text-white text-[10px]">
-                                Alta: {altaSkCount}
+                                Dominante: {domSkCount}
+                              </Badge>
+                              <Badge className="bg-sky-600 text-white text-[10px]">
+                                Alto: {altoSkCount}
                               </Badge>
                               <Badge className="bg-amber-500 text-white text-[10px]">
-                                Média: {mediaSkCount}
-                              </Badge>
-                              <Badge variant="secondary" className="text-[10px]">
-                                Baixa: {baixaSkCount}
+                                Moderado: {modSkCount}
                               </Badge>
                             </>
                           )}
@@ -2213,7 +2197,7 @@ export function PainelControleView({
                               <th className="px-3 py-2">Soft Skill Relacionada</th>
                               <th className="px-3 py-2">Campos de Origem</th>
                               <th className="px-3 py-2 text-right font-bold">
-                                Pontuação
+                                Índice / Pontos
                               </th>
                               <th className="px-3 py-2 text-center font-bold">
                                 Status Final
@@ -2234,14 +2218,16 @@ export function PainelControleView({
                               </tr>
                             ) : (
                               softSkillsList.map((sk, idx) => {
-                                const status = getNivelStatus(sk.pontos);
+                                const tier = getKanScaleTier(sk.pontos);
                                 const origens = origensPorSkill.get(sk.nome) || [];
                                 return (
                                   <tr
                                     key={sk.nome}
                                     className={
-                                      sk.pontos >= 300
-                                        ? "bg-emerald-500/[0.04] hover:bg-emerald-500/[0.08]"
+                                      sk.pontos >= 550
+                                        ? "bg-emerald-500/[0.05] hover:bg-emerald-500/[0.09]"
+                                        : sk.pontos >= 300
+                                        ? "bg-sky-500/[0.04] hover:bg-sky-500/[0.08]"
                                         : "hover:bg-muted/30"
                                     }
                                   >
@@ -2274,15 +2260,23 @@ export function PainelControleView({
                                         <span className="text-muted-foreground">—</span>
                                       )}
                                     </td>
-                                    <td className="px-3 py-2 text-right font-mono font-bold text-[#18345B] dark:text-blue-300 whitespace-nowrap">
-                                      {sk.pontos} pts
+                                    <td className="px-3 py-2 text-right font-mono whitespace-nowrap">
+                                      <span
+                                        className="font-bold"
+                                        style={{ color: tier.color }}
+                                      >
+                                        {tier.index}/100
+                                      </span>
+                                      <span className="ml-1.5 text-[11px] text-muted-foreground">
+                                        ({sk.pontos} pts)
+                                      </span>
                                     </td>
                                     <td className="px-3 py-2 text-center whitespace-nowrap">
                                       <Badge
                                         variant="outline"
-                                        className={`text-[10px] font-bold uppercase ${status.badgeClass}`}
+                                        className={`text-[10px] font-bold uppercase ${tier.badgeClass}`}
                                       >
-                                        {status.label}
+                                        {tier.level}
                                       </Badge>
                                     </td>
                                   </tr>
@@ -2302,13 +2296,16 @@ export function PainelControleView({
                         </h4>
                         <div className="flex flex-wrap items-center gap-1.5">
                           <Badge className="bg-emerald-600 text-white text-[10px]">
-                            Alta: {altaEixoCount}
+                            Dominante: {domEixoCount}
+                          </Badge>
+                          <Badge className="bg-sky-600 text-white text-[10px]">
+                            Alto: {altoEixoCount}
                           </Badge>
                           <Badge className="bg-amber-500 text-white text-[10px]">
-                            Média: {mediaEixoCount}
+                            Moderado: {modEixoCount}
                           </Badge>
                           <Badge variant="secondary" className="text-[10px]">
-                            Baixa: {baixaEixoCount}
+                            Latente/Desenv.: {latenteEixoCount}
                           </Badge>
                         </div>
                       </div>
@@ -2327,7 +2324,7 @@ export function PainelControleView({
                                   </th>
                                 ))}
                               <th className="px-3 py-2 text-right font-bold">
-                                Pontuação
+                                Índice / Pontos
                               </th>
                               <th className="px-3 py-2 text-center font-bold">
                                 Status Final
@@ -2336,14 +2333,16 @@ export function PainelControleView({
                           </thead>
                           <tbody className="divide-y">
                             {eixosList.map(([eixoNome, totalPts]) => {
-                              const status = getNivelStatus(totalPts);
+                              const tier = getKanScaleTier(totalPts);
                               const rowMat = eixosMatrix?.[eixoNome];
                               return (
                                 <tr
                                   key={eixoNome}
                                   className={
-                                    totalPts >= 300
-                                      ? "bg-emerald-500/[0.04] font-semibold hover:bg-emerald-500/[0.08]"
+                                    totalPts >= 550
+                                      ? "bg-emerald-500/[0.05] font-semibold hover:bg-emerald-500/[0.09]"
+                                      : totalPts >= 300
+                                      ? "bg-sky-500/[0.04] font-semibold hover:bg-sky-500/[0.08]"
                                       : "hover:bg-muted/30"
                                   }
                                 >
@@ -2366,15 +2365,23 @@ export function PainelControleView({
                                         </td>
                                       );
                                     })}
-                                  <td className="px-3 py-2 text-right font-mono font-bold text-[#18345B] dark:text-blue-300 whitespace-nowrap">
-                                    {totalPts} pts
+                                  <td className="px-3 py-2 text-right font-mono whitespace-nowrap">
+                                    <span
+                                      className="font-bold"
+                                      style={{ color: tier.color }}
+                                    >
+                                      {tier.index}/100
+                                    </span>
+                                    <span className="ml-1.5 text-[11px] text-muted-foreground">
+                                      ({totalPts} pts)
+                                    </span>
                                   </td>
                                   <td className="px-3 py-2 text-center whitespace-nowrap">
                                     <Badge
                                       variant="outline"
-                                      className={`text-[10px] font-bold uppercase ${status.badgeClass}`}
+                                      className={`text-[10px] font-bold uppercase ${tier.badgeClass}`}
                                     >
-                                      {status.label}
+                                      {tier.level}
                                     </Badge>
                                   </td>
                                 </tr>
