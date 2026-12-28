@@ -31,6 +31,8 @@ import {
   Pencil,
   ExternalLink,
   X,
+  MoreVertical,
+  Copy,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -141,15 +143,37 @@ export function ProcessoSeletivoView({
     "ranking" | "harmonia" | "shortlist_final"
   >("ranking");
 
-  // Estado da tela de Detalhes & Edição de Perfis Dominantes e Skills
+  // Estado da tela de Detalhes & Edição (Gaveta Lateral + Edição Inline)
   const [isEditingDetalhes, setIsEditingDetalhes] = useState(false);
   const [editPerfis, setEditPerfis] = useState<string[]>([]);
   const [editSkills, setEditSkills] = useState<string[]>([]);
   const [editKans, setEditKans] = useState<string[]>([]);
+  const [editEquipe, setEditEquipe] = useState<string>("");
   const [novaEditSkill, setNovaEditSkill] = useState("");
   const [isSavingDetalhes, setIsSavingDetalhes] = useState(false);
   const [recalculoConcluidoBanner, setRecalculoConcluidoBanner] =
     useState(false);
+  const [detalhesMenuOpen, setDetalhesMenuOpen] = useState(false);
+  const [inlineEditEquipe, setInlineEditEquipe] = useState(false);
+  const [showAllDetalhesSkills, setShowAllDetalhesSkills] = useState(false);
+
+  useEffect(() => {
+    if (!detalhesMenuOpen) return;
+    const handleClickOutside = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target?.closest("[data-detalhes-menu-root]")) return;
+      setDetalhesMenuOpen(false);
+    };
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setDetalhesMenuOpen(false);
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    document.addEventListener("keydown", handleEsc);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleEsc);
+    };
+  }, [detalhesMenuOpen]);
 
   // Estado do Modo 3 (Shortlist Final — Seleção e Fechamento/Reabertura)
   const [candidatoEmSelecao, setCandidatoEmSelecao] = useState<string>("");
@@ -813,8 +837,10 @@ export function ProcessoSeletivoView({
     setEditPerfis([...(vagaAtiva.perfis_ideais || [])]);
     setEditSkills([...(vagaAtiva.soft_skills_ideais || [])]);
     setEditKans([...(vagaAtiva.kan_ideal || [])]);
+    setEditEquipe(vagaAtiva.equipe_associada || "");
     setNovaEditSkill("");
     setRecalculoConcluidoBanner(false);
+    setDetalhesMenuOpen(false);
     setIsEditingDetalhes(true);
   };
 
@@ -823,9 +849,79 @@ export function ProcessoSeletivoView({
       setEditPerfis([...(vagaAtiva.perfis_ideais || [])]);
       setEditSkills([...(vagaAtiva.soft_skills_ideais || [])]);
       setEditKans([...(vagaAtiva.kan_ideal || [])]);
+      setEditEquipe(vagaAtiva.equipe_associada || "");
     }
     setNovaEditSkill("");
     setIsEditingDetalhes(false);
+  };
+
+  const handleQuickSaveEquipe = async (novaEquipe: string) => {
+    if (!vagaAtiva) return;
+    setInlineEditEquipe(false);
+    const val = novaEquipe.trim();
+    if ((vagaAtiva.equipe_associada || "") === val) return;
+    const updatedVaga: VagaData = {
+      ...vagaAtiva,
+      equipe_associada: val || undefined,
+      updated_at: new Date().toISOString(),
+    };
+    setVagas((prev) =>
+      prev.map((v) => (v.id === vagaAtiva.id ? updatedVaga : v))
+    );
+    const ok = await persistirVagaNoBanco(updatedVaga, true);
+    if (ok) {
+      showToast(
+        val
+          ? `✅ Equipe "${val}" vinculada ao processo!`
+          : "✅ Vínculo de equipe removido do processo."
+      );
+    }
+  };
+
+  const handleDuplicarProcesso = async () => {
+    if (!vagaAtiva) return;
+    setDetalhesMenuOpen(false);
+    try {
+      const res = await fetch("/api/vagas", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          nome_vaga: `${vagaAtiva.nome_vaga} (Cópia)`,
+          senioridade: vagaAtiva.senioridade,
+          link_vaga: vagaAtiva.link_vaga,
+          empresa: vagaAtiva.empresa,
+          departamento: vagaAtiva.departamento,
+          kan_ideal: vagaAtiva.kan_ideal || [],
+          perfis_ideais: vagaAtiva.perfis_ideais || [],
+          categorias_ideais: vagaAtiva.categorias_ideais || [],
+          qualidades_ideais: vagaAtiva.qualidades_ideais || [],
+          soft_skills_ideais: vagaAtiva.soft_skills_ideais || [],
+          descricao_vaga: vagaAtiva.descricao_vaga || "",
+          candidatos_associados: [],
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok || json.error) {
+        throw new Error(json.error || "Erro ao duplicar processo.");
+      }
+      const novaVaga: VagaData = json.savedRecord || {
+        ...vagaAtiva,
+        id: Date.now(),
+        nome_vaga: `${vagaAtiva.nome_vaga} (Cópia)`,
+        candidatos_associados: [],
+        candidato_selecionado: undefined,
+        historico_harmonia: [],
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      };
+      setVagas((prev) => [novaVaga, ...prev]);
+      setSelectedVagaId(novaVaga.id);
+      showToast(`✅ Processo duplicado como "${novaVaga.nome_vaga}"!`);
+    } catch (err) {
+      showToast(
+        `❌ ${err instanceof Error ? err.message : "Erro ao duplicar processo."}`
+      );
+    }
   };
 
   const handleToggleDraftItem = (
@@ -891,11 +987,12 @@ export function ProcessoSeletivoView({
     const foiEditado =
       !sameStringSet(vagaAtiva.perfis_ideais || [], editPerfis) ||
       !sameStringSet(vagaAtiva.soft_skills_ideais || [], editSkills) ||
-      !sameStringSet(vagaAtiva.kan_ideal || [], editKans);
+      !sameStringSet(vagaAtiva.kan_ideal || [], editKans) ||
+      (vagaAtiva.equipe_associada || "") !== editEquipe.trim();
 
     if (!foiEditado) {
       setIsEditingDetalhes(false);
-      showToast("Nenhuma alteração nos perfis ou skills — ranking mantido.");
+      showToast("Nenhuma alteração nos parâmetros — ranking mantido.");
       return;
     }
 
@@ -907,6 +1004,7 @@ export function ProcessoSeletivoView({
       perfis_ideais: editPerfis,
       soft_skills_ideais: editSkills,
       kan_ideal: editKans,
+      equipe_associada: editEquipe.trim() || undefined,
       updated_at: new Date().toISOString(),
     };
 
@@ -1026,7 +1124,7 @@ export function ProcessoSeletivoView({
       setIsEditingDetalhes(false);
       setRecalculoConcluidoBanner(true);
       showToast(
-        "✅ Perfis e Skills atualizados! Ranking refeito e Short List recalculado com sucesso."
+        `✨ Critérios atualizados — Ranking recalculado para os ${talentos.length} perfis!`
       );
     } finally {
       setIsSavingDetalhes(false);
@@ -1860,7 +1958,7 @@ export function ProcessoSeletivoView({
   }
 
   // ============================================================================
-  // TELA 1.5: DETALHES DO PROCESSO SELETIVO (COM EDIÇÃO DE PERFIS & SKILLS + RECÁLCULO)
+  // TELA 1.5: DETALHES DO PROCESSO SELETIVO (UX/UI PADRÃO LINEAR / NOTION / GREENHOUSE)
   // ============================================================================
   if (screen === "detalhes") {
     const todasPerfisOpcoesDetalhes = Array.from(
@@ -1890,380 +1988,620 @@ export function ProcessoSeletivoView({
           });
     })();
 
+    const top5Shortlist = shortlistFinalOrdenada.slice(0, 5);
+    const temEmpateTecnicoTopo =
+      top5Shortlist.length >= 2 &&
+      top5Shortlist[0].totalCombinadoPts === top5Shortlist[1].totalCombinadoPts;
+    const skillsList = vagaAtiva.soft_skills_ideais || [];
+    const skillsVisiveis = showAllDetalhesSkills
+      ? skillsList
+      : skillsList.slice(0, 5);
+    const skillsOcultasCount = Math.max(0, skillsList.length - 5);
+
     return (
       <div className="space-y-5">
         {toastMsg && (
-          <div className="rounded-xl border border-[#ea580c]/30 bg-orange-500/10 px-4 py-3 text-xs font-semibold text-[#ea580c] flex items-center justify-between">
+          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-3 text-xs font-semibold text-slate-800 dark:text-slate-100 shadow-xs flex items-center justify-between">
             <span>{toastMsg}</span>
-            <button onClick={() => setToastMsg(null)} className="ml-3">
+            <button
+              type="button"
+              onClick={() => setToastMsg(null)}
+              className="ml-3 text-slate-400 hover:text-slate-600"
+            >
               ✕
             </button>
           </div>
         )}
 
-        {/* Cabeçalho da tela de Detalhes */}
-        <Card className="p-4 sm:p-5 space-y-4">
+        {/* CABEÇALHO LIMPO: VOLTAR + TÍTULO + BADGES DISCRETOS | 1 SECUNDÁRIO + 1 PRIMÁRIO + MENU ⋮ */}
+        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0d111d] px-4 py-3.5 sm:px-5 shadow-2xs space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-3 flex-wrap">
-              <Button
-                variant="outline"
-                size="sm"
+            <div className="flex items-center gap-3 min-w-0 flex-wrap">
+              <button
+                type="button"
                 onClick={() => {
                   setIsEditingDetalhes(false);
+                  setInlineEditEquipe(false);
                   setScreen("hub");
                 }}
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors shrink-0"
               >
                 <ArrowLeft className="h-3.5 w-3.5" />
-                Todos os Processos
-              </Button>
-              <div>
-                <div className="flex items-center gap-2 flex-wrap">
-                  <Badge variant="orange">
-                    Processo #{vagaAtiva.processo_id || vagaAtiva.id}
-                  </Badge>
-                  {vagaAtiva.candidato_selecionado ? (
-                    <Badge variant="success">Concluído</Badge>
-                  ) : (
-                    <Badge variant="purple">Em Andamento</Badge>
-                  )}
-                </div>
-                <h1 className="text-xl font-extrabold leading-tight text-slate-900 dark:text-white mt-1">
-                  Detalhes do Processo — {vagaAtiva.nome_vaga}
+                <span>Processos</span>
+              </button>
+
+              <div className="flex items-center gap-2.5 flex-wrap min-w-0">
+                <h1 className="text-lg sm:text-xl font-extrabold tracking-tight text-[#0B0F19] dark:text-white leading-tight truncate">
+                  {vagaAtiva.nome_vaga}
                 </h1>
+                <span className="rounded-md bg-slate-100 dark:bg-slate-800 px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                  #{vagaAtiva.processo_id || vagaAtiva.id}
+                </span>
+                {vagaAtiva.candidato_selecionado ? (
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 dark:border-emerald-800/60 bg-emerald-50 dark:bg-emerald-950/40 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
+                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                    Concluído
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 px-2.5 py-0.5 text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                    Em Andamento
+                  </span>
+                )}
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-              {!isEditingDetalhes ? (
-                <>
-                  <Button
-                    size="sm"
-                    className="bg-[#ea580c] hover:bg-[#ea580c]/90 text-white font-bold"
-                    onClick={handleStartEditingDetalhes}
-                  >
-                    <Pencil className="h-3.5 w-3.5" />
-                    Editar
-                  </Button>
-                  <Button
-                    size="sm"
-                    className="bg-[#18345B] hover:bg-[#18345B]/90 text-white font-bold"
-                    onClick={() => handleOpenProcesso(vagaAtiva.id, "ranking")}
-                  >
-                    Ver Ranking
-                    <ArrowRight className="h-3.5 w-3.5" />
-                  </Button>
-                  <Button
-                    size="sm"
-                    className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
-                    onClick={() =>
-                      handleOpenProcesso(vagaAtiva.id, "shortlist_final")
-                    }
-                  >
-                    <Award className="h-3.5 w-3.5" />
-                    Shortlist Final ({shortlistFinalOrdenada.length})
-                  </Button>
-                </>
-              ) : (
-                <>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={handleSugerirDetalhesIA}
-                    disabled={isSavingDetalhes}
-                  >
-                    <Sparkles className="h-3.5 w-3.5 text-[#ea580c]" />
-                    Sugerir com IA
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={handleCancelEditingDetalhes}
-                    disabled={isSavingDetalhes}
-                  >
-                    <X className="h-3.5 w-3.5" />
-                    Cancelar
-                  </Button>
-                  <Button
-                    size="sm"
-                    className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
-                    onClick={() => void handleSalvarDetalhesProcesso()}
-                    disabled={isSavingDetalhes}
-                  >
-                    {isSavingDetalhes ? (
-                      <>
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                        Salvando e Recalculando...
-                      </>
-                    ) : (
-                      <>
-                        <Save className="h-3.5 w-3.5" />
-                        Salvar
-                      </>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => handleOpenProcesso(vagaAtiva.id, "ranking")}
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
+              >
+                <span>Ver Ranking</span>
+                <ArrowRight className="h-3.5 w-3.5 text-slate-400" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() =>
+                  handleOpenProcesso(vagaAtiva.id, "shortlist_final")
+                }
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#0B0F19] hover:bg-[#1E293B] dark:bg-slate-100 dark:hover:bg-white dark:text-[#0B0F19] px-3.5 text-xs font-semibold text-white shadow-2xs transition-colors"
+              >
+                <Award className="h-3.5 w-3.5" />
+                <span>Shortlist Final ({shortlistFinalOrdenada.length})</span>
+              </button>
+
+              <div className="relative" data-detalhes-menu-root>
+                <button
+                  type="button"
+                  onClick={() => setDetalhesMenuOpen((prev) => !prev)}
+                  title="Mais ações do processo"
+                  aria-label="Mais ações do processo"
+                  aria-expanded={detalhesMenuOpen}
+                  className={`inline-flex h-9 w-9 items-center justify-center rounded-lg border transition-colors ${
+                    detalhesMenuOpen
+                      ? "border-slate-400 bg-slate-100 dark:border-slate-600 dark:bg-slate-800"
+                      : "border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800"
+                  } text-slate-600 dark:text-slate-300`}
+                >
+                  <MoreVertical className="h-4 w-4" />
+                </button>
+
+                {detalhesMenuOpen && (
+                  <div className="absolute right-0 top-10 z-40 w-56 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-1.5 shadow-xl text-xs">
+                    <button
+                      type="button"
+                      onClick={handleStartEditingDetalhes}
+                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
+                    >
+                      <Pencil className="h-3.5 w-3.5 text-slate-500" />
+                      <span>Editar Dados do Processo</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleDuplicarProcesso()}
+                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
+                    >
+                      <Copy className="h-3.5 w-3.5 text-slate-500" />
+                      <span>Duplicar Processo</span>
+                    </button>
+                    {vagaAtiva.candidato_selecionado && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDetalhesMenuOpen(false);
+                          void handleReabrirProcesso(vagaAtiva);
+                        }}
+                        className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left font-medium text-amber-700 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-950/30"
+                      >
+                        <RotateCcw className="h-3.5 w-3.5" />
+                        <span>Reabrir Processo</span>
+                      </button>
                     )}
-                  </Button>
-                </>
-              )}
+                    <div className="my-1 border-t border-slate-100 dark:border-slate-800" />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDetalhesMenuOpen(false);
+                        onGoToVagas();
+                      }}
+                      className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+                    >
+                      <span className="flex items-center gap-2">
+                        <Briefcase className="h-3.5 w-3.5 text-slate-400" />
+                        <span>Gerenciar Vagas</span>
+                      </span>
+                      <ExternalLink className="h-3 w-3 text-slate-400" />
+                    </button>
+                  </div>
+                )}
+              </div>
             </div>
           </div>
 
           {recalculoConcluidoBanner && (
-            <div className="rounded-xl border-2 border-emerald-500/40 bg-emerald-500/10 p-3.5 flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-2.5 text-xs">
+            <div className="rounded-lg border border-emerald-200 dark:border-emerald-800/60 bg-emerald-50/80 dark:bg-emerald-950/30 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="flex items-center gap-2 text-emerald-900 dark:text-emerald-200">
                 <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
-                <div className="text-slate-800 dark:text-slate-100">
-                  <strong>Ranking refeito e Short List recalculado!</strong> As
-                  pontuações já refletem os novos Perfis Dominantes e Skills
-                  salvos.
-                </div>
+                <span>
+                  <strong>Critérios atualizados!</strong> Ranking e Shortlist
+                  recalculados para os {talentos.length} perfis.
+                </span>
               </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <Button
-                  size="sm"
-                  className="bg-[#18345B] hover:bg-[#18345B]/90 text-white text-xs font-bold"
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
                   onClick={() => handleOpenProcesso(vagaAtiva.id, "ranking")}
+                  className="font-semibold text-emerald-800 dark:text-emerald-300 hover:underline"
                 >
-                  Abrir Novo Ranking
-                </Button>
-                <Button
-                  size="sm"
-                  className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold"
-                  onClick={() =>
-                    handleOpenProcesso(vagaAtiva.id, "shortlist_final")
-                  }
+                  Ver Ranking →
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setRecalculoConcluidoBanner(false)}
+                  className="text-emerald-600/70 hover:text-emerald-900 ml-1"
                 >
-                  <Award className="h-3.5 w-3.5" />
-                  Abrir Shortlist Recalculado
-                </Button>
+                  ✕
+                </button>
               </div>
             </div>
           )}
-        </Card>
+        </div>
 
-        {/* Grid: Detalhes do Processo + Vaga Relacionada & Descrição */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-          {/* Coluna Esquerda: Detalhes do Processo & Vaga Relacionada */}
-          <Card className="lg:col-span-5 p-5 space-y-4">
-            <div className="flex items-center justify-between border-b border-slate-200/80 dark:border-slate-800 pb-3">
-              <div className="flex items-center gap-2">
-                <Briefcase className="h-4 w-4 text-[#18345B] dark:text-blue-300" />
-                <h2 className="text-sm font-extrabold uppercase tracking-wider text-slate-800 dark:text-slate-100">
-                  Detalhes do Processo & Vaga Relacionada
-                </h2>
-              </div>
+        {/* GRID PRINCIPAL: RESUMO DA VAGA (ESQUERDA) + PARÂMETROS & SHORTLIST (DIREITA) */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+          {/* COLUNA ESQUERDA: METADADOS COMPACTOS (2x3 SEM CAIXAS) + DESCRIÇÃO LEGÍVEL */}
+          <div className="lg:col-span-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0d111d] p-5 shadow-2xs space-y-5">
+            <div className="flex items-center justify-between">
+              <h2 className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                Resumo da Vaga
+              </h2>
+              <button
+                type="button"
+                onClick={onGoToVagas}
+                className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white transition-colors"
+              >
+                <span>Gerenciar</span>
+                <ExternalLink className="h-3 w-3" />
+              </button>
             </div>
 
-            <div className="grid grid-cols-2 gap-3 text-xs">
-              <div className="rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40 p-3">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
-                  Vaga Relacionada
-                </span>
-                <span className="font-extrabold text-slate-900 dark:text-white mt-0.5 block">
-                  #{vagaAtiva.id} — {vagaAtiva.nome_vaga}
-                </span>
-              </div>
-
-              <div className="rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40 p-3">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+            {/* Grade limpa 2x3 estilo Notion/Linear (sem caixas pesadas) */}
+            <dl className="grid grid-cols-2 gap-x-5 gap-y-4 text-xs">
+              <div>
+                <dt className="text-[11px] font-medium text-slate-400 dark:text-slate-500">
                   Empresa
-                </span>
-                <span className="font-bold text-slate-900 dark:text-white mt-0.5 block">
+                </dt>
+                <dd className="mt-0.5 font-semibold text-slate-900 dark:text-white truncate">
                   {vagaAtiva.empresa || "—"}
-                </span>
+                </dd>
               </div>
 
-              <div className="rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40 p-3">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+              <div>
+                <dt className="text-[11px] font-medium text-slate-400 dark:text-slate-500">
                   Departamento
-                </span>
-                <span className="font-bold text-slate-900 dark:text-white mt-0.5 block">
+                </dt>
+                <dd className="mt-0.5 font-semibold text-slate-900 dark:text-white truncate">
                   {vagaAtiva.departamento || "—"}
-                </span>
+                </dd>
               </div>
 
-              <div className="rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40 p-3">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+              <div>
+                <dt className="text-[11px] font-medium text-slate-400 dark:text-slate-500">
                   Senioridade
-                </span>
-                <span className="font-bold text-slate-900 dark:text-white mt-0.5 block">
+                </dt>
+                <dd className="mt-0.5 font-semibold text-slate-900 dark:text-white">
                   {vagaAtiva.senioridade || "—"}
-                </span>
+                </dd>
               </div>
 
-              <div className="rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40 p-3">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+              <div className="group">
+                <dt className="text-[11px] font-medium text-slate-400 dark:text-slate-500">
                   Equipe Associada
-                </span>
-                <span className="font-bold text-slate-900 dark:text-white mt-0.5 block">
-                  {vagaAtiva.equipe_associada || "Não vinculada"}
-                </span>
+                </dt>
+                <dd className="mt-0.5">
+                  {inlineEditEquipe ? (
+                    <select
+                      autoFocus
+                      defaultValue={vagaAtiva.equipe_associada || ""}
+                      onChange={(e) => void handleQuickSaveEquipe(e.target.value)}
+                      onBlur={() => setInlineEditEquipe(false)}
+                      className="h-7 w-full rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 text-xs font-medium text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-[#0B0F19]"
+                    >
+                      <option value="">Não vinculada</option>
+                      {equipes.map((eq) => (
+                        <option key={eq.id} value={eq.nome}>
+                          {eq.nome}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setInlineEditEquipe(true)}
+                      title="Clique para vincular ou alterar equipe"
+                      className="inline-flex items-center gap-1.5 text-left font-semibold text-slate-900 dark:text-white hover:text-[#0B0F19] dark:hover:text-sky-400"
+                    >
+                      <span
+                        className={
+                          vagaAtiva.equipe_associada
+                            ? ""
+                            : "text-slate-400 font-medium"
+                        }
+                      >
+                        {vagaAtiva.equipe_associada || "Não vinculada"}
+                      </span>
+                      <span className="inline-flex h-4 w-4 items-center justify-center rounded border border-slate-200 dark:border-slate-700 text-[10px] font-bold text-slate-400 group-hover:border-slate-400 group-hover:text-slate-700 dark:group-hover:text-slate-200 transition-colors">
+                        {vagaAtiva.equipe_associada ? (
+                          <Pencil className="h-2.5 w-2.5" />
+                        ) : (
+                          "+"
+                        )}
+                      </span>
+                    </button>
+                  )}
+                </dd>
               </div>
 
-              <div className="rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40 p-3">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
-                  Short List / Atualização
-                </span>
-                <span className="font-bold text-slate-900 dark:text-white mt-0.5 block">
-                  {(vagaAtiva.candidatos_associados || []).length} candidato(s) •{" "}
+              <div>
+                <dt className="text-[11px] font-medium text-slate-400 dark:text-slate-500">
+                  Atualizado em
+                </dt>
+                <dd className="mt-0.5 font-semibold text-slate-900 dark:text-white">
                   {dataAtualizacaoFmt}
-                </span>
+                </dd>
               </div>
-            </div>
+
+              <div>
+                <dt className="text-[11px] font-medium text-slate-400 dark:text-slate-500">
+                  Vaga Vinculada
+                </dt>
+                <dd
+                  className="mt-0.5 font-semibold text-slate-900 dark:text-white truncate"
+                  title={`#${vagaAtiva.id} · ${vagaAtiva.nome_vaga}`}
+                >
+                  #{vagaAtiva.id} · {vagaAtiva.nome_vaga}
+                </dd>
+              </div>
+            </dl>
 
             {vagaAtiva.link_vaga && (
-              <div className="pt-1">
+              <div>
                 <a
                   href={vagaAtiva.link_vaga}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex items-center gap-1.5 text-xs font-bold text-[#18345B] dark:text-blue-300 hover:underline"
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0369A1] dark:text-sky-400 hover:underline"
                 >
                   <ExternalLink className="h-3.5 w-3.5" />
-                  Abrir Link Externo da Vaga
+                  <span>Abrir Link Externo da Vaga</span>
                 </a>
               </div>
             )}
 
-            <div className="space-y-2 pt-2 border-t border-slate-200/80 dark:border-slate-800">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
-                  Descrição da Vaga
-                </span>
-                <button
-                  type="button"
-                  onClick={onGoToVagas}
-                  className="text-[11px] font-bold text-[#ea580c] hover:underline cursor-pointer"
-                >
-                  Gerenciar Vagas
-                </button>
+            {/* Descrição da Vaga acima da dobra, limpa e legível */}
+            <div className="space-y-2 border-t border-slate-100 dark:border-slate-800 pt-4">
+              <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                Descrição da Vaga
               </div>
-              <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50 p-3.5 text-xs text-slate-700 dark:text-slate-300 leading-relaxed whitespace-pre-line min-h-[110px]">
+              <div className="text-xs leading-relaxed text-slate-600 dark:text-slate-300 whitespace-pre-line">
                 {vagaAtiva.descricao_vaga && vagaAtiva.descricao_vaga.trim()
                   ? vagaAtiva.descricao_vaga
                   : "Nenhuma descrição detalhada cadastrada para esta vaga."}
               </div>
             </div>
-          </Card>
+          </div>
 
-          {/* Coluna Direita: Perfis Dominantes & Skills do Processo (Visualização e Edição) */}
-          <Card className="lg:col-span-7 p-5 space-y-5">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 dark:border-slate-800 pb-3">
-              <div>
-                <h2 className="text-sm font-extrabold uppercase tracking-wider text-slate-800 dark:text-slate-100">
-                  Perfis Dominantes & Skills do Processo
+          {/* COLUNA DIREITA: PARÂMETROS EDITÁVEIS EM CONTEXTO + SHORTLIST DE ALTA LEITURA */}
+          <div className="lg:col-span-7 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0d111d] p-5 shadow-2xs space-y-5">
+            {/* Bloco 1: Parâmetros Comportamentais */}
+            <div className="space-y-4">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  Parâmetros Comportamentais
                 </h2>
-                <p className="text-[11px] text-slate-500 mt-0.5">
-                  {isEditingDetalhes
-                    ? "Selecione ou adicione os Perfis Dominantes e Skills abaixo e clique em Salvar para refazer o Ranking e recalcular o Short List."
-                    : "Parâmetros comportamentais utilizados para ranquear candidatos e calcular o Short List deste processo."}
-                </p>
-              </div>
-              {!isEditingDetalhes && (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="border-[#ea580c]/40 text-[#ea580c] hover:bg-[#ea580c]/10 font-bold text-xs"
+                <button
+                  type="button"
                   onClick={handleStartEditingDetalhes}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1 text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
                 >
-                  <Pencil className="h-3.5 w-3.5" />
-                  Editar Perfis e Skills
-                </Button>
-              )}
+                  <Pencil className="h-3 w-3 text-slate-500" />
+                  <span>Editar</span>
+                </button>
+              </div>
+
+              {/* KAN Ideal */}
+              <div className="space-y-1.5">
+                <span className="text-[10.5px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 block">
+                  KAN Ideal
+                </span>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {(vagaAtiva.kan_ideal || []).length > 0 ? (
+                    vagaAtiva.kan_ideal.map((k) => (
+                      <span
+                        key={k}
+                        className="rounded-md border border-sky-200/80 dark:border-sky-800/60 bg-sky-50/70 dark:bg-sky-950/40 px-2.5 py-0.5 text-xs font-semibold text-sky-800 dark:text-sky-300"
+                      >
+                        {k}
+                      </span>
+                    ))
+                  ) : (
+                    <span className="text-xs text-slate-400 italic">
+                      Nenhum KAN definido
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    onClick={handleStartEditingDetalhes}
+                    title="Editar KAN Ideal"
+                    className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-dashed border-slate-300 dark:border-slate-700 text-xs font-bold text-slate-400 hover:border-slate-500 hover:text-slate-700 dark:hover:text-slate-200 transition-colors"
+                  >
+                    +
+                  </button>
+                </div>
+              </div>
+
+              {/* Perfis Dominantes */}
+              <div className="space-y-1.5">
+                <span className="text-[10.5px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 block">
+                  Perfis Dominantes
+                </span>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {(vagaAtiva.perfis_ideais || []).length > 0 ? (
+                    vagaAtiva.perfis_ideais.map((pf) => (
+                      <span
+                        key={pf}
+                        className="rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 px-2.5 py-0.5 text-xs font-semibold text-slate-700 dark:text-slate-200"
+                      >
+                        {pf}
+                      </span>
+                    ))
+                  ) : (
+                    <span className="text-xs text-slate-400 italic">
+                      Nenhum perfil definido
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    onClick={handleStartEditingDetalhes}
+                    title="Editar Perfis Dominantes"
+                    className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-dashed border-slate-300 dark:border-slate-700 text-xs font-bold text-slate-400 hover:border-slate-500 hover:text-slate-700 dark:hover:text-slate-200 transition-colors"
+                  >
+                    +
+                  </button>
+                </div>
+              </div>
+
+              {/* Soft Skills */}
+              <div className="space-y-1.5">
+                <span className="text-[10.5px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 block">
+                  Soft Skills
+                </span>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {skillsVisiveis.length > 0 ? (
+                    skillsVisiveis.map((sk) => (
+                      <span
+                        key={sk}
+                        className="inline-flex items-center gap-1.5 rounded-md border border-slate-200/90 dark:border-slate-800 bg-[#F8FAFC] dark:bg-slate-900/70 px-2.5 py-0.5 text-xs font-medium text-slate-700 dark:text-slate-200"
+                      >
+                        <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
+                        {sk}
+                      </span>
+                    ))
+                  ) : (
+                    <span className="text-xs text-slate-400 italic">
+                      Nenhuma soft skill definida
+                    </span>
+                  )}
+                  {skillsOcultasCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setShowAllDetalhesSkills((p) => !p)}
+                      className="rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-0.5 text-[11px] font-semibold text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 transition-colors"
+                    >
+                      {showAllDetalhesSkills
+                        ? "Mostrar menos"
+                        : `+${skillsOcultasCount}`}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={handleStartEditingDetalhes}
+                    title="Editar Soft Skills"
+                    className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-dashed border-slate-300 dark:border-slate-700 text-xs font-bold text-slate-400 hover:border-slate-500 hover:text-slate-700 dark:hover:text-slate-200 transition-colors"
+                  >
+                    +
+                  </button>
+                </div>
+              </div>
             </div>
 
-            {!isEditingDetalhes ? (
-              <div className="space-y-4">
-                <div className="space-y-2">
-                  <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 block">
-                    KAN Dominante / Ideal
+            {/* Bloco 2: Top Shortlist Consolidado (Limpo, com foto, clicável e destaque de Empate Técnico) */}
+            <div className="space-y-3 border-t border-slate-100 dark:border-slate-800 pt-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                    Top Shortlist Consolidado ({shortlistFinalOrdenada.length})
                   </span>
-                  <div className="flex flex-wrap gap-1.5">
-                    {(vagaAtiva.kan_ideal || []).length > 0 ? (
-                      vagaAtiva.kan_ideal.map((k) => (
-                        <Badge key={k} variant="purple" className="px-3 py-1 text-xs">
-                          KAN: {k}
-                        </Badge>
-                      ))
-                    ) : (
-                      <span className="text-xs text-slate-400 italic">
-                        Nenhum KAN específico definido
-                      </span>
-                    )}
-                  </div>
-                </div>
-
-                <div className="space-y-2 pt-3 border-t border-slate-100 dark:border-slate-800/80">
-                  <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 block">
-                    Perfis Dominantes do Processo
-                  </span>
-                  <div className="flex flex-wrap gap-1.5">
-                    {(vagaAtiva.perfis_ideais || []).length > 0 ? (
-                      vagaAtiva.perfis_ideais.map((pf) => (
-                        <Badge
-                          key={pf}
-                          variant="orange"
-                          className="px-3 py-1 text-xs font-bold"
-                        >
-                          {pf}
-                        </Badge>
-                      ))
-                    ) : (
-                      <span className="text-xs text-slate-400 italic">
-                        Nenhum perfil dominante selecionado — clique em Editar para definir
-                      </span>
-                    )}
-                  </div>
-                </div>
-
-                <div className="space-y-2 pt-3 border-t border-slate-100 dark:border-slate-800/80">
-                  <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 block">
-                    Skills do Processo (Soft Skills)
-                  </span>
-                  <div className="flex flex-wrap gap-1.5">
-                    {(vagaAtiva.soft_skills_ideais || []).length > 0 ? (
-                      (vagaAtiva.soft_skills_ideais || []).map((sk) => (
-                        <Badge
-                          key={sk}
-                          variant="outline"
-                          className="border-amber-300/70 bg-amber-50/80 dark:bg-amber-950/30 text-amber-900 dark:text-amber-200 px-2.5 py-1 text-xs font-semibold"
-                        >
-                          {sk}
-                        </Badge>
-                      ))
-                    ) : (
-                      <span className="text-xs text-slate-400 italic">
-                        Nenhuma skill selecionada — clique em Editar para definir
-                      </span>
-                    )}
-                  </div>
-                </div>
-
-                {((vagaAtiva.categorias_ideais || []).length > 0 ||
-                  (vagaAtiva.qualidades_ideais || []).length > 0) && (
-                  <div className="space-y-2 pt-3 border-t border-slate-100 dark:border-slate-800/80">
-                    <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 block">
-                      Categorias & Qualidades Complementares
+                  {temEmpateTecnicoTopo && (
+                    <span
+                      title="Os primeiros colocados possuem a mesma pontuação consolidada — compare o triângulo de harmonia ou o diagnóstico rápido para desempatar."
+                      className="inline-flex items-center gap-1 rounded-full border border-amber-200 dark:border-amber-800/60 bg-amber-50 dark:bg-amber-950/40 px-2 py-0.5 text-[10px] font-bold text-amber-700 dark:text-amber-300"
+                    >
+                      Empate Técnico
                     </span>
-                    <div className="flex flex-wrap gap-1.5">
-                      {(vagaAtiva.categorias_ideais || []).map((c) => (
-                        <Badge key={`cat-${c}`} variant="secondary" className="text-xs">
-                          {c}
-                        </Badge>
-                      ))}
-                      {(vagaAtiva.qualidades_ideais || []).map((q) => (
-                        <Badge key={`qual-${q}`} variant="outline" className="text-xs">
-                          {q}
-                        </Badge>
-                      ))}
-                    </div>
-                  </div>
+                  )}
+                  {(loadingMatch || loadingHarmonia) && (
+                    <span className="inline-flex items-center gap-1 text-[11px] text-slate-400 font-medium">
+                      <Loader2 className="h-3 w-3 animate-spin" />
+                      Recalculando...
+                    </span>
+                  )}
+                </div>
+
+                {shortlistFinalOrdenada.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleOpenProcesso(vagaAtiva.id, "shortlist_final")
+                    }
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white transition-colors"
+                  >
+                    <span>Ver Todos</span>
+                    <ExternalLink className="h-3 w-3" />
+                  </button>
                 )}
               </div>
-            ) : (
-              /* MODO EDIÇÃO DE PERFIS DOMINANTES & SKILLS */
-              <div className="space-y-4 rounded-xl border-2 border-[#ea580c]/30 bg-orange-50/30 dark:bg-slate-900/60 p-4">
-                <div className="space-y-2">
-                  <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-200 block">
-                    KAN Dominante / Ideal
+
+              {top5Shortlist.length === 0 ? (
+                <p className="text-xs text-slate-400 italic py-4 text-center">
+                  Nenhum talento disponível para cálculo no momento.
+                </p>
+              ) : (
+                <div className="divide-y divide-slate-100 dark:divide-slate-800 rounded-xl border border-slate-200/80 dark:border-slate-800 overflow-hidden">
+                  {top5Shortlist.map((item, idx) => (
+                    <button
+                      key={item.talento.id}
+                      type="button"
+                      onClick={() => onInspectTalento(item.talento)}
+                      title={`Abrir Diagnóstico Rápido de ${item.talento.nome}`}
+                      className="flex w-full items-center justify-between gap-3 px-3.5 py-2.5 text-left bg-white dark:bg-slate-900/30 hover:bg-slate-50/90 dark:hover:bg-slate-800/50 transition-colors group"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <span className="w-5 shrink-0 text-xs font-bold text-slate-400 dark:text-slate-500">
+                          {idx + 1}º
+                        </span>
+                        {item.talento.avatar ? (
+                          <img
+                            src={item.talento.avatar}
+                            alt={item.talento.nome}
+                            width={34}
+                            height={34}
+                            className="h-8.5 w-8.5 shrink-0 rounded-full border border-slate-200 dark:border-slate-700 object-cover bg-slate-100 dark:bg-slate-800"
+                          />
+                        ) : (
+                          <div className="flex h-8.5 w-8.5 shrink-0 items-center justify-center rounded-full border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-xs font-bold text-slate-600 dark:text-slate-300">
+                            {item.talento.nome.charAt(0).toUpperCase()}
+                          </div>
+                        )}
+                        <div className="min-w-0">
+                          <div className="text-xs sm:text-[13px] font-bold text-[#0B0F19] dark:text-white truncate group-hover:text-[#0369A1] dark:group-hover:text-sky-400 transition-colors">
+                            {item.talento.nome}
+                          </div>
+                          <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                            KAN {item.talento.kan_nome} ·{" "}
+                            {item.talento.perfis_lista.slice(0, 2).join(", ")}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="text-right shrink-0">
+                        <div className="font-mono text-sm font-extrabold tracking-tight text-[#0B0F19] dark:text-white">
+                          {item.totalCombinadoPts.toLocaleString("pt-BR")} pts
+                        </div>
+                        <div className="text-[10.5px] font-medium text-slate-400 dark:text-slate-500">
+                          {item.rankingPts} Rank
+                          {temGrupoAssociado
+                            ? ` · +${item.harmoniaPts} Harm.`
+                            : ""}
+                        </div>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* GAVETA LATERAL (SLIDE-OVER DRAWER) PARA EDIÇÃO DE PARÂMETROS & EQUIPE */}
+        {isEditingDetalhes && (
+          <div className="fixed inset-0 z-50 flex justify-end">
+            <div
+              className="fixed inset-0 bg-slate-950/35 backdrop-blur-[1px]"
+              onClick={() => {
+                if (!isSavingDetalhes) handleCancelEditingDetalhes();
+              }}
+            />
+            <div className="relative z-10 flex h-full w-full max-w-lg flex-col border-l border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0d111d] shadow-2xl">
+              {/* Drawer Header */}
+              <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 px-5 py-4">
+                <div>
+                  <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
+                    Editar Parâmetros do Processo
+                  </h3>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate max-w-[320px]">
+                    {vagaAtiva.nome_vaga}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleSugerirDetalhesIA}
+                    disabled={isSavingDetalhes}
+                    className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-2.5 text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-50"
+                  >
+                    <Sparkles className="h-3.5 w-3.5 text-[#ea580c]" />
+                    <span>Sugestão IA</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleCancelEditingDetalhes}
+                    disabled={isSavingDetalhes}
+                    className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-700"
+                    aria-label="Fechar gaveta de edição"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+              </div>
+
+              {/* Drawer Body */}
+              <div className="flex-1 overflow-y-auto px-5 py-4 space-y-5">
+                {/* Equipe Associada */}
+                <div className="space-y-1.5">
+                  <label className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 block">
+                    Equipe Associada (Harmonia)
+                  </label>
+                  <select
+                    value={editEquipe}
+                    onChange={(e) => setEditEquipe(e.target.value)}
+                    className="h-9 w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 text-xs font-medium text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#0B0F19]"
+                  >
+                    <option value="">Não vinculada</option>
+                    {equipes.map((eq) => (
+                      <option key={eq.id} value={eq.nome}>
+                        {eq.nome}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {/* KAN Ideal */}
+                <div className="space-y-2 border-t border-slate-100 dark:border-slate-800 pt-4">
+                  <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 block">
+                    KAN Ideal
                   </span>
                   <div className="flex flex-wrap gap-1.5">
                     {KAN_OPCOES.map((opt) => {
@@ -2275,10 +2613,10 @@ export function ProcessoSeletivoView({
                           onClick={() =>
                             handleToggleDraftItem(editKans, setEditKans, opt)
                           }
-                          className={`rounded-lg border px-3 py-1.5 text-xs font-bold transition cursor-pointer ${
+                          className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
                             active
-                              ? "bg-[#18345B] text-white border-[#18345B] shadow-xs"
-                              : "border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:border-[#18345B]"
+                              ? "bg-[#0B0F19] text-white border-[#0B0F19] dark:bg-sky-600 dark:border-sky-600"
+                              : "border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:border-slate-400"
                           }`}
                         >
                           {active ? `✓ ${opt}` : opt}
@@ -2288,9 +2626,10 @@ export function ProcessoSeletivoView({
                   </div>
                 </div>
 
-                <div className="space-y-2 pt-3 border-t border-slate-200/70 dark:border-slate-800">
-                  <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-200 block">
-                    Perfis Dominantes do Processo ({editPerfis.length} selecionado(s))
+                {/* Perfis Dominantes */}
+                <div className="space-y-2 border-t border-slate-100 dark:border-slate-800 pt-4">
+                  <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 block">
+                    Perfis Dominantes ({editPerfis.length})
                   </span>
                   <div className="flex flex-wrap gap-1.5">
                     {todasPerfisOpcoesDetalhes.map((opt) => {
@@ -2300,12 +2639,16 @@ export function ProcessoSeletivoView({
                           key={opt}
                           type="button"
                           onClick={() =>
-                            handleToggleDraftItem(editPerfis, setEditPerfis, opt)
+                            handleToggleDraftItem(
+                              editPerfis,
+                              setEditPerfis,
+                              opt
+                            )
                           }
-                          className={`rounded-lg border px-3 py-1.5 text-xs font-bold transition cursor-pointer ${
+                          className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
                             active
-                              ? "bg-[#ea580c] text-white border-[#ea580c] shadow-xs"
-                              : "border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:border-[#ea580c]"
+                              ? "bg-[#0B0F19] text-white border-[#0B0F19] dark:bg-slate-100 dark:text-[#0B0F19]"
+                              : "border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:border-slate-400"
                           }`}
                         >
                           {active ? `✓ ${opt}` : opt}
@@ -2315,9 +2658,10 @@ export function ProcessoSeletivoView({
                   </div>
                 </div>
 
-                <div className="space-y-2 pt-3 border-t border-slate-200/70 dark:border-slate-800">
-                  <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-200 block">
-                    Skills do Processo ({editSkills.length} selecionada(s))
+                {/* Soft Skills */}
+                <div className="space-y-2 border-t border-slate-100 dark:border-slate-800 pt-4">
+                  <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 block">
+                    Soft Skills ({editSkills.length})
                   </span>
                   <div className="flex flex-wrap gap-1.5">
                     {todasSkillsOpcoesDetalhes.map((opt) => {
@@ -2327,12 +2671,16 @@ export function ProcessoSeletivoView({
                           key={opt}
                           type="button"
                           onClick={() =>
-                            handleToggleDraftItem(editSkills, setEditSkills, opt)
+                            handleToggleDraftItem(
+                              editSkills,
+                              setEditSkills,
+                              opt
+                            )
                           }
-                          className={`rounded-lg border px-2.5 py-1 text-xs font-semibold transition cursor-pointer ${
+                          className={`rounded-lg border px-2.5 py-1 text-xs font-medium transition cursor-pointer ${
                             active
-                              ? "bg-amber-600 text-white border-amber-600 shadow-xs"
-                              : "border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:border-amber-600"
+                              ? "bg-amber-600 text-white border-amber-600"
+                              : "border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:border-amber-500"
                           }`}
                         >
                           {active ? `✓ ${opt}` : opt}
@@ -2340,7 +2688,7 @@ export function ProcessoSeletivoView({
                       );
                     })}
                   </div>
-                  <div className="flex items-center gap-2 pt-2 max-w-md">
+                  <div className="flex items-center gap-2 pt-2">
                     <Input
                       value={novaEditSkill}
                       onChange={(e) => setNovaEditSkill(e.target.value)}
@@ -2354,7 +2702,7 @@ export function ProcessoSeletivoView({
                           setNovaEditSkill("");
                         }
                       }}
-                      placeholder="Adicionar nova Skill ao processo..."
+                      placeholder="Adicionar nova Soft Skill..."
                       className="h-9 text-xs bg-white dark:bg-slate-900"
                     />
                     <Button
@@ -2374,109 +2722,41 @@ export function ProcessoSeletivoView({
                     </Button>
                   </div>
                 </div>
-
-                <div className="flex flex-wrap items-center justify-end gap-2 pt-3 border-t border-slate-200/80 dark:border-slate-800">
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={handleCancelEditingDetalhes}
-                    disabled={isSavingDetalhes}
-                  >
-                    Cancelar
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
-                    onClick={() => void handleSalvarDetalhesProcesso()}
-                    disabled={isSavingDetalhes}
-                  >
-                    {isSavingDetalhes ? (
-                      <>
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                        Salvando e Recalculando...
-                      </>
-                    ) : (
-                      <>
-                        <Save className="h-3.5 w-3.5" />
-                        Salvar e Recalcular Ranking / Short List
-                      </>
-                    )}
-                  </Button>
-                </div>
-              </div>
-            )}
-
-            {/* Prévia ao vivo do Shortlist Consolidado atual */}
-            <div className="space-y-2.5 pt-3 border-t border-slate-200/80 dark:border-slate-800">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
-                  Resumo Atual do Short List Consolidado (Top 5)
-                </span>
-                {(loadingMatch || loadingHarmonia) && (
-                  <span className="inline-flex items-center gap-1.5 text-[11px] text-[#ea580c] font-semibold">
-                    <Loader2 className="h-3 w-3 animate-spin" />
-                    Recalculando pontuações...
-                  </span>
-                )}
               </div>
 
-              {shortlistFinalOrdenada.length === 0 ? (
-                <p className="text-xs text-slate-400 italic">
-                  Nenhum talento disponível para cálculo no momento.
-                </p>
-              ) : (
-                <div className="divide-y divide-slate-100 dark:divide-slate-800 rounded-xl border border-slate-200/80 dark:border-slate-800 overflow-hidden text-xs">
-                  {shortlistFinalOrdenada.slice(0, 5).map((item, idx) => {
-                    const tier = getHeatTierStyle(item.rankingPts);
-                    return (
-                      <div
-                        key={item.talento.id}
-                        className="flex items-center justify-between gap-2 px-3.5 py-2.5 bg-white dark:bg-slate-900/40"
-                      >
-                        <div className="flex items-center gap-2 min-w-0">
-                          <span className="font-extrabold text-slate-600 dark:text-slate-300 w-6">
-                            {idx + 1}º
-                          </span>
-                          <div className="min-w-0">
-                            <div className="font-bold text-slate-900 dark:text-white truncate">
-                              {item.talento.nome}
-                            </div>
-                            <div className="text-[11px] text-slate-500 truncate">
-                              KAN {item.talento.kan_nome} •{" "}
-                              {item.talento.perfis_lista.slice(0, 2).join(", ")}
-                            </div>
-                          </div>
-                        </div>
-
-                        <div className="flex items-center gap-2 shrink-0">
-                          <span
-                            className="rounded-md px-2 py-0.5 text-[11px] font-extrabold"
-                            style={{
-                              backgroundColor: tier.bg,
-                              color: tier.text,
-                            }}
-                          >
-                            {item.rankingPts} pts Ranking
-                          </span>
-                          {temGrupoAssociado && (
-                            <span className="text-[11px] font-bold text-[#ea580c]">
-                              +{item.harmoniaPts} Harmonia
-                            </span>
-                          )}
-                          <span className="rounded-md bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 px-2 py-0.5 text-[11px] font-extrabold">
-                            {item.totalCombinadoPts} pts
-                          </span>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
+              {/* Drawer Footer */}
+              <div className="flex items-center justify-end gap-2 border-t border-slate-200 dark:border-slate-800 px-5 py-3.5 bg-slate-50/70 dark:bg-slate-900/50">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={handleCancelEditingDetalhes}
+                  disabled={isSavingDetalhes}
+                >
+                  Cancelar
+                </Button>
+                <button
+                  type="button"
+                  onClick={() => void handleSalvarDetalhesProcesso()}
+                  disabled={isSavingDetalhes}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#0B0F19] hover:bg-[#1E293B] dark:bg-slate-100 dark:hover:bg-white dark:text-[#0B0F19] px-4 text-xs font-semibold text-white transition-colors disabled:opacity-50"
+                >
+                  {isSavingDetalhes ? (
+                    <>
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      <span>Recalculando...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Save className="h-3.5 w-3.5" />
+                      <span>Salvar e Recalcular</span>
+                    </>
+                  )}
+                </button>
+              </div>
             </div>
-          </Card>
-        </div>
+          </div>
+        )}
       </div>
     );
   }
