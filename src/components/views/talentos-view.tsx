@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useRef } from "react";
+import React, { useState, useRef, useEffect, useMemo } from "react";
 import {
   Search,
   Plus,
@@ -8,10 +8,8 @@ import {
   UploadCloud,
   Sparkles,
   Briefcase,
-  Tag,
   UsersRound,
   Linkedin,
-  Calendar,
   Eye,
   Pencil,
   Trash2,
@@ -20,6 +18,15 @@ import {
   RotateCcw,
   CheckCircle2,
   Building2,
+  MoreVertical,
+  LayoutGrid,
+  List,
+  Copy,
+  AlertTriangle,
+  ArrowUpDown,
+  ArrowUp,
+  ArrowDown,
+  ExternalLink,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -31,7 +38,6 @@ import {
 } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
-import { TalentProcessosButton } from "@/components/talent-processos-button";
 import {
   EMPRESAS_TENANT,
   DEPARTAMENTOS_OPCOES,
@@ -39,6 +45,77 @@ import {
   type EquipeData,
   type VagaData,
 } from "@/lib/mock-data";
+
+function validateBirthDateStr(raw?: string | null): {
+  valid: boolean;
+  day?: number;
+  month?: number;
+  year?: number;
+  age?: number;
+} {
+  const s = (raw || "").trim();
+  const match = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(s);
+  if (!match) return { valid: false };
+  const day = Number(match[1]);
+  const month = Number(match[2]);
+  const year = Number(match[3]);
+  const now = new Date();
+  const currentYear = now.getFullYear();
+  if (month < 1 || month > 12 || day < 1 || day > 31 || year < 1800 || year > currentYear) {
+    return { valid: false };
+  }
+  const dt = new Date(year, month - 1, day);
+  if (
+    dt.getFullYear() !== year ||
+    dt.getMonth() !== month - 1 ||
+    dt.getDate() !== day
+  ) {
+    return { valid: false };
+  }
+  let age = currentYear - year;
+  const mDiff = now.getMonth() + 1 - month;
+  if (mDiff < 0 || (mDiff === 0 && now.getDate() < day)) {
+    age -= 1;
+  }
+  return { valid: true, day, month, year, age: Math.max(0, age) };
+}
+
+function formatBirthDateFriendly(raw?: string | null): {
+  label: string;
+  compact: string;
+  invalid: boolean;
+} {
+  const s = (raw || "").trim();
+  if (!s) return { label: "—", compact: "—", invalid: false };
+  const res = validateBirthDateStr(s);
+  if (!res.valid || !res.year) {
+    return { label: `Data inválida (${s})`, compact: "Data inválida", invalid: true };
+  }
+  const agePart =
+    typeof res.age === "number" && res.age >= 0 && res.age <= 125
+      ? ` (${res.age} anos)`
+      : "";
+  const compactAge =
+    typeof res.age === "number" && res.age >= 0 && res.age <= 125
+      ? ` (${res.age}a)`
+      : "";
+  return {
+    label: `${res.year}${agePart}`,
+    compact: `${res.year}${compactAge}`,
+    invalid: false,
+  };
+}
+
+function getKanBadgeStyle(kanNome?: string | null): string {
+  const k = (kanNome || "").toLowerCase();
+  if (k.includes("cria")) {
+    return "text-[#0369A1] bg-[#F0F9FF] border-[#BAE6FD] dark:text-sky-300 dark:bg-sky-950/40 dark:border-sky-800/60";
+  }
+  if (k.includes("mov")) {
+    return "text-[#B45309] bg-[#FFFBEB] border-[#FDE68A] dark:text-amber-300 dark:bg-amber-950/40 dark:border-amber-800/60";
+  }
+  return "text-[#047857] bg-[#ECFDF5] border-[#A7F3D0] dark:text-emerald-300 dark:bg-emerald-950/40 dark:border-emerald-800/60";
+}
 
 function processImageFile(file: File, maxDim = 400, quality = 0.85): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -217,8 +294,8 @@ export function TalentosView({
       setToastMsg("⚠️ O campo 'Nome Completo' é obrigatório.");
       return;
     }
-    if (editData.split("/").length !== 3 || editData.length < 10) {
-      setToastMsg("⚠️ Formato de data inválido. Use dd/mm/aaaa.");
+    if (!validateBirthDateStr(editData).valid) {
+      setToastMsg("⚠️ Data de nascimento inválida. Informe uma data real no formato dd/mm/aaaa.");
       return;
     }
 
@@ -417,8 +494,8 @@ export function TalentosView({
       setToastMsg("⚠️ O campo 'Nome Completo (Conforme certidão)' é obrigatório.");
       return;
     }
-    if (cadData.split("/").length !== 3 || cadData.length < 10) {
-      setToastMsg("⚠️ Formato de data inválido. Use dd/mm/aaaa.");
+    if (!validateBirthDateStr(cadData).valid) {
+      setToastMsg("⚠️ Data de nascimento inválida. Informe uma data real no formato dd/mm/aaaa.");
       return;
     }
 
@@ -604,7 +681,31 @@ export function TalentosView({
       )
     : [];
 
-  const [visibleCount, setVisibleCount] = useState(24);
+  const [visibleCount, setVisibleCount] = useState(27);
+  const [filtroKan, setFiltroKan] = useState<string>("TODOS");
+  const [filtroEquipe, setFiltroEquipe] = useState<string>("TODAS");
+  const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
+  const [sortCol, setSortCol] = useState<"nome" | "cargo" | "kan" | "equipe">("nome");
+  const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
+  const [openMenuTalentoId, setOpenMenuTalentoId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!openMenuTalentoId) return;
+    const handleOutside = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target?.closest("[data-talent-menu-root]")) return;
+      setOpenMenuTalentoId(null);
+    };
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpenMenuTalentoId(null);
+    };
+    document.addEventListener("mousedown", handleOutside);
+    document.addEventListener("keydown", handleEsc);
+    return () => {
+      document.removeEventListener("mousedown", handleOutside);
+      document.removeEventListener("keydown", handleEsc);
+    };
+  }, [openMenuTalentoId]);
 
   const normText = (s?: string | null) =>
     (s || "")
@@ -613,11 +714,69 @@ export function TalentosView({
       .toLowerCase()
       .trim();
 
+  const getEquipesDoTalento = (t: TalentoProfile) => {
+    const tNomeNorm = normText(t.nome);
+    return equipes.filter((eq) =>
+      eq.membros.some((m) => {
+        const mNorm = normText(m.nome);
+        return (
+          mNorm === tNomeNorm ||
+          (tNomeNorm.length > 5 && mNorm.includes(tNomeNorm)) ||
+          (mNorm.length > 5 && tNomeNorm.includes(mNorm))
+        );
+      })
+    );
+  };
+
+  const getProcessosDoTalento = (t: TalentoProfile) => {
+    const tNomeNorm = normText(t.nome);
+    return vagas.filter((v) =>
+      (v.candidatos_associados || []).some((c) => normText(c) === tNomeNorm)
+    );
+  };
+
+  const handleCopyTalentoId = (t: TalentoProfile) => {
+    const idText = t.codigo || t.id;
+    if (typeof navigator !== "undefined" && navigator.clipboard) {
+      navigator.clipboard.writeText(String(idText)).catch(() => {});
+    }
+    setOpenMenuTalentoId(null);
+    setToastMsg(`✅ ID #${idText} (${t.nome}) copiado para a área de transferência!`);
+    setTimeout(() => setToastMsg(null), 3000);
+  };
+
+  const toggleSort = (col: "nome" | "cargo" | "kan" | "equipe") => {
+    if (sortCol === col) {
+      setSortDir((prev) => (prev === "asc" ? "desc" : "asc"));
+    } else {
+      setSortCol(col);
+      setSortDir("asc");
+    }
+  };
+
+  const equipesOrdenadas = useMemo(
+    () => [...equipes].sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR")),
+    [equipes]
+  );
+
   const queryTalento = normText(buscaTalento);
 
-  // Filter talents for bottom grid
+  // Filter talents for directory (grid + list)
   const talentosFiltrados = talentos
     .filter((t) => {
+      if (filtroKan !== "TODOS" && normText(t.kan_nome) !== normText(filtroKan)) {
+        return false;
+      }
+      if (filtroEquipe !== "TODAS") {
+        const eqs = getEquipesDoTalento(t);
+        if (filtroEquipe === "__COM_EQUIPE__") {
+          if (eqs.length === 0) return false;
+        } else if (filtroEquipe === "__SEM_EQUIPE__") {
+          if (eqs.length > 0) return false;
+        } else if (!eqs.some((eq) => eq.nome === filtroEquipe)) {
+          return false;
+        }
+      }
       if (!queryTalento) {
         return true;
       }
@@ -630,19 +789,37 @@ export function TalentosView({
       return tokens.every((tk) => searchable.includes(tk));
     })
     .sort((a, b) => {
-      if (!queryTalento) return 0;
-      const na = normText(a.nome);
-      const nb = normText(b.nome);
-      const startA = na.startsWith(queryTalento) ? 1 : 0;
-      const startB = nb.startsWith(queryTalento) ? 1 : 0;
-      if (startA !== startB) return startB - startA;
-      const incA = na.includes(queryTalento) ? 1 : 0;
-      const incB = nb.includes(queryTalento) ? 1 : 0;
-      if (incA !== incB) return incB - incA;
-      return na.localeCompare(nb);
+      if (queryTalento) {
+        const na = normText(a.nome);
+        const nb = normText(b.nome);
+        const startA = na.startsWith(queryTalento) ? 1 : 0;
+        const startB = nb.startsWith(queryTalento) ? 1 : 0;
+        if (startA !== startB) return startB - startA;
+        const incA = na.includes(queryTalento) ? 1 : 0;
+        const incB = nb.includes(queryTalento) ? 1 : 0;
+        if (incA !== incB) return incB - incA;
+        return na.localeCompare(nb, "pt-BR");
+      }
+      const dir = sortDir === "asc" ? 1 : -1;
+      if (sortCol === "nome") {
+        return a.nome.localeCompare(b.nome, "pt-BR") * dir;
+      }
+      if (sortCol === "cargo") {
+        return (a.profissao || a.cargo || "").localeCompare(b.profissao || b.cargo || "", "pt-BR") * dir;
+      }
+      if (sortCol === "kan") {
+        return (a.kan_nome || "").localeCompare(b.kan_nome || "", "pt-BR") * dir;
+      }
+      const eqA = getEquipesDoTalento(a)[0]?.nome || "zzz";
+      const eqB = getEquipesDoTalento(b)[0]?.nome || "zzz";
+      return eqA.localeCompare(eqB, "pt-BR") * dir;
     });
 
   const talentosExibidos = talentosFiltrados.slice(0, visibleCount);
+  const hasActiveFilters =
+    Boolean(buscaTalento.trim()) ||
+    filtroKan !== "TODOS" ||
+    filtroEquipe !== "TODAS";
 
   return (
     <div className="space-y-6">
@@ -994,38 +1171,44 @@ export function TalentosView({
       </Card>
 
       {/* ===================================================================
-          CONSULTAR TALENTOS CADASTRADOS (3-COLUMN CARDS GRID)
+          DIRETÓRIO DE TALENTOS CADASTRADOS (GRADE COMPACTA + VISÃO LISTA)
       ==================================================================== */}
       <div className="space-y-4">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h2 className="text-lg font-bold tracking-tight">
-              Consultar Talentos Cadastrados
+        <div className="flex flex-col gap-1 sm:flex-row sm:items-baseline sm:justify-between">
+          <div className="flex items-baseline gap-2">
+            <h2 className="text-lg font-bold tracking-tight text-slate-900 dark:text-white">
+              Talentos Cadastrados
             </h2>
-            <p className="text-xs text-slate-400">
-              {buscaTalento.trim()
-                ? `Resultados filtrados: ${talentosFiltrados.length} de ${talentos.length} perfis`
-                : `Exibindo ${talentosExibidos.length} de ${talentosFiltrados.length} talentos cadastrados na plataforma`}
-            </p>
+            <span className="rounded-full bg-slate-100 dark:bg-slate-800 px-2 py-0.5 text-xs font-semibold text-slate-600 dark:text-slate-300">
+              {talentos.length}
+            </span>
           </div>
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            {hasActiveFilters
+              ? `Resultados filtrados: ${talentosFiltrados.length} de ${talentos.length} perfis`
+              : `Exibindo ${talentosExibidos.length} de ${talentosFiltrados.length} talentos`}
+          </p>
+        </div>
 
-          <div className="relative w-full sm:w-96">
+        {/* Barra de Ferramentas Única: Busca + Filtro KAN + Filtro Equipe + Grade/Lista */}
+        <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center">
+          <div className="relative flex-1 min-w-0">
             <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
             <Input
               value={buscaTalento}
               onChange={(e) => {
                 setBuscaTalento(e.target.value);
-                setVisibleCount(24);
+                setVisibleCount(27);
               }}
-              placeholder="Buscar por Nome, Profissão, Grupo ou Departamento..."
-              className="pl-9 pr-8"
+              placeholder="Buscar por nome, cargo, grupo ou ID..."
+              className="pl-9 pr-8 h-9 text-xs"
             />
             {buscaTalento && (
               <button
                 type="button"
                 onClick={() => {
                   setBuscaTalento("");
-                  setVisibleCount(24);
+                  setVisibleCount(27);
                 }}
                 className="absolute right-2.5 top-2.5 text-xs text-slate-400 hover:text-slate-600"
                 title="Limpar busca"
@@ -1034,162 +1217,604 @@ export function TalentosView({
               </button>
             )}
           </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              value={filtroKan}
+              onChange={(e) => {
+                setFiltroKan(e.target.value);
+                setVisibleCount(27);
+              }}
+              aria-label="Filtrar por KAN"
+              className="h-9 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 text-xs font-medium text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-[#0B0F19]"
+            >
+              <option value="TODOS">KAN: Todos</option>
+              <option value="Criação">KAN: Criação</option>
+              <option value="Movimento">KAN: Movimento</option>
+              <option value="Finalidade">KAN: Finalidade</option>
+            </select>
+
+            <select
+              value={filtroEquipe}
+              onChange={(e) => {
+                setFiltroEquipe(e.target.value);
+                setVisibleCount(27);
+              }}
+              aria-label="Filtrar por Equipe"
+              className="h-9 max-w-[200px] rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 text-xs font-medium text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-[#0B0F19]"
+            >
+              <option value="TODAS">Equipe: Todas</option>
+              <option value="__COM_EQUIPE__">Com equipe vinculada</option>
+              <option value="__SEM_EQUIPE__">Sem equipe</option>
+              {equipesOrdenadas.map((eq) => (
+                <option key={eq.id} value={eq.nome}>
+                  {eq.nome}
+                </option>
+              ))}
+            </select>
+
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={() => {
+                  setBuscaTalento("");
+                  setFiltroKan("TODOS");
+                  setFiltroEquipe("TODAS");
+                  setVisibleCount(27);
+                }}
+                className="h-9 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 px-2.5 text-xs font-medium text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 transition-colors"
+              >
+                Limpar
+              </button>
+            )}
+
+            {/* Alternador de visão: Grade | Lista */}
+            <div
+              className="inline-flex h-9 items-center rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 p-0.5"
+              role="group"
+              aria-label="Alternar modo de visualização"
+            >
+              <button
+                type="button"
+                onClick={() => setViewMode("grid")}
+                className={`inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-xs font-semibold transition-colors ${
+                  viewMode === "grid"
+                    ? "bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-2xs"
+                    : "text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
+                }`}
+              >
+                <LayoutGrid className="h-3.5 w-3.5" />
+                <span>Grade</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode("list")}
+                className={`inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-xs font-semibold transition-colors ${
+                  viewMode === "list"
+                    ? "bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-2xs"
+                    : "text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
+                }`}
+              >
+                <List className="h-3.5 w-3.5" />
+                <span>Lista</span>
+              </button>
+            </div>
+          </div>
         </div>
 
-        {/* 3-Column Cards Grid matching talentos_menu.py */}
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-          {talentosExibidos.map((t) => {
-            const tNomeNorm = normText(t.nome);
-            const membroDe = equipes.filter((eq) =>
-              eq.membros.some((m) => {
-                const mNorm = normText(m.nome);
-                return (
-                  mNorm === tNomeNorm ||
-                  (tNomeNorm.length > 5 && mNorm.includes(tNomeNorm)) ||
-                  (mNorm.length > 5 && tNomeNorm.includes(mNorm))
-                );
-              })
-            );
+        {talentosExibidos.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0d111d] py-12 text-center">
+            <p className="text-sm font-semibold text-slate-700 dark:text-slate-200">
+              Nenhum talento encontrado para os filtros aplicados.
+            </p>
+            <p className="mt-1 text-xs text-slate-400">
+              Ajuste a busca ou limpe os filtros de KAN e Equipe.
+            </p>
+          </div>
+        ) : viewMode === "grid" ? (
+          /* VISÃO GRADE: 3 COLUNAS COMPACTAS COM ALTURA UNIFORME */
+          <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2 lg:grid-cols-3">
+            {talentosExibidos.map((t) => {
+              const membroDe = getEquipesDoTalento(t);
+              const processosDoTalento = getProcessosDoTalento(t);
+              const birth = formatBirthDateFriendly(t.data_nascimento);
+              const menuOpen = openMenuTalentoId === t.id;
+              const cargoTexto = t.profissao || t.cargo || "Profissional";
+              const grupoTexto = t.grupo || t.departamento || t.empresa || "Geral";
 
-            return (
-              <Card
-                key={t.id}
-                className="overflow-hidden p-5 hover:border-[#18345B]/40 transition-all flex flex-col justify-between space-y-4"
-              >
-                <div className="flex items-start gap-3.5">
-                  <div className="relative h-14 w-14 min-h-[56px] min-w-[56px] max-h-[56px] max-w-[56px] shrink-0 overflow-hidden rounded-full ring-2 ring-[#18345B]/20 bg-slate-100 dark:bg-slate-800">
-                    <img
-                      src={t.avatar}
-                      alt={t.nome}
-                      width={56}
-                      height={56}
-                      style={{ width: 56, height: 56 }}
-                      className="h-14 w-14 rounded-full object-cover"
-                    />
+              return (
+                <div
+                  key={t.id}
+                  className="relative flex min-h-[162px] flex-col justify-between rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0d111d] p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)] hover:border-slate-300 dark:hover:border-slate-700 transition-colors"
+                >
+                  {/* TOPO: IDENTIDADE (44px) + BADGE KAN */}
+                  <div className="flex items-start justify-between gap-2.5">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <img
+                        src={t.avatar}
+                        alt={t.nome}
+                        width={44}
+                        height={44}
+                        className="h-11 w-11 shrink-0 rounded-full border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 object-cover"
+                      />
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <button
+                            type="button"
+                            onClick={() => onInspectTalento(t)}
+                            title={t.nome}
+                            className="truncate text-[14.5px] font-bold leading-snug text-[#0B0F19] dark:text-white hover:text-[#18345B] dark:hover:text-sky-400 text-left"
+                          >
+                            {t.nome}
+                          </button>
+                          {t.linkedin_url && (
+                            <a
+                              href={t.linkedin_url}
+                              target="_blank"
+                              rel="noreferrer"
+                              title="Abrir LinkedIn"
+                              className="shrink-0 text-[#0A66C2] dark:text-sky-400 hover:opacity-80"
+                            >
+                              <Linkedin className="h-3.5 w-3.5" />
+                            </a>
+                          )}
+                        </div>
+                        <div
+                          className="mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400"
+                          title={`${cargoTexto} · ${grupoTexto}`}
+                        >
+                          {cargoTexto} · {grupoTexto}
+                        </div>
+                      </div>
+                    </div>
+
+                    <span
+                      className={`shrink-0 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${getKanBadgeStyle(
+                        t.kan_nome
+                      )}`}
+                    >
+                      KAN: {t.kan_nome}
+                    </span>
                   </div>
-                  <div className="min-w-0 flex-1 space-y-1.5">
-                    <div className="flex items-start justify-between gap-2">
-                      <button
-                        onClick={() => handleOpenEditModal(t)}
-                        title={t.nome}
-                        className="line-clamp-2 break-words text-sm font-bold leading-snug text-slate-900 dark:text-white hover:text-[#18345B] dark:hover:text-[#60A5FA] text-left"
-                      >
-                        {t.nome}
-                      </button>
-                      <Badge variant="purple" className="shrink-0 text-[10px]">
-                        KAN: {t.kan_nome}
-                      </Badge>
-                    </div>
 
-                    <div className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300 truncate">
-                      <Briefcase className="h-3.5 w-3.5 text-[#ea580c] shrink-0" />
-                      <span className="truncate">
-                        {t.profissao || t.cargo || "Profissional"}
-                      </span>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-400">
-                      <span className="flex items-center gap-1 truncate max-w-[170px]">
-                        <Tag className="h-3 w-3 text-[#18345B] dark:text-[#60A5FA] shrink-0" />
-                        <span className="truncate">
-                          {t.grupo || t.departamento || t.empresa}
+                  {/* MEIO: STATUS DE EQUIPE + METADADO COMPACTO (ALTURA UNIFORME) */}
+                  <div className="my-3 flex items-center justify-between gap-2 text-[11.5px]">
+                    <div className="flex items-center gap-1.5 min-w-0 overflow-hidden">
+                      {membroDe.length > 0 ? (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => onNavigateEquipe(membroDe[0].nome)}
+                            title={`Ver equipe ${membroDe[0].nome}`}
+                            className="truncate max-w-[155px] rounded-md bg-[#EFF6FF] dark:bg-blue-950/50 border border-blue-200/70 dark:border-blue-800/60 px-2 py-0.5 text-[11px] font-semibold text-[#1D4ED8] dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-900/60 transition-colors"
+                          >
+                            {membroDe[0].nome}
+                          </button>
+                          {membroDe.length > 1 && (
+                            <span
+                              title={membroDe.map((e) => e.nome).join(", ")}
+                              className="shrink-0 rounded-md bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 text-[10px] font-bold text-slate-600 dark:text-slate-300"
+                            >
+                              +{membroDe.length - 1}
+                            </span>
+                          )}
+                        </>
+                      ) : (
+                        <span className="rounded-md bg-slate-100 dark:bg-slate-800/80 px-2 py-0.5 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                          Sem equipe
                         </span>
+                      )}
+                      {processosDoTalento.length > 0 && (
+                        <span
+                          title={`${processosDoTalento.length} processo(s) seletivo(s)`}
+                          className="shrink-0 rounded-md bg-orange-50 dark:bg-orange-950/40 border border-orange-200/60 dark:border-orange-800/50 px-1.5 py-0.5 text-[10px] font-semibold text-[#ea580c] dark:text-orange-300"
+                        >
+                          {processosDoTalento.length} proc.
+                        </span>
+                      )}
+                    </div>
+
+                    {birth.invalid ? (
+                      <button
+                        type="button"
+                        onClick={() => handleOpenEditModal(t)}
+                        title={`${birth.label} — Clique para corrigir no cadastro`}
+                        className="inline-flex shrink-0 items-center gap-1 rounded bg-amber-50 dark:bg-amber-950/40 px-1.5 py-0.5 text-[10.5px] font-semibold text-amber-700 dark:text-amber-300 hover:underline"
+                      >
+                        <AlertTriangle className="h-3 w-3 shrink-0" />
+                        <span>Data inválida</span>
+                      </button>
+                    ) : (
+                      <span
+                        title={`Nascimento: ${t.data_nascimento}`}
+                        className="shrink-0 text-[11px] font-medium text-slate-400 dark:text-slate-500"
+                      >
+                        {birth.compact}
                       </span>
-                      <span className="flex items-center gap-1 shrink-0">
-                        <Calendar className="h-3 w-3 shrink-0" />
-                        {t.data_nascimento}
-                      </span>
+                    )}
+                  </div>
+
+                  {/* RODAPÉ LIMPO: 1 AÇÃO PRIMÁRIA + MENU SECUNDÁRIO ⋮ */}
+                  <div className="flex items-center gap-2 border-t border-slate-100 dark:border-slate-800/80 pt-2.5">
+                    <button
+                      type="button"
+                      onClick={() => onInspectTalento(t)}
+                      className="flex-1 inline-flex h-[34px] items-center justify-center gap-1.5 rounded-lg bg-[#0B0F19] hover:bg-[#1E293B] dark:bg-slate-100 dark:hover:bg-white dark:text-[#0B0F19] px-3 text-xs font-semibold text-white transition-colors"
+                    >
+                      <Eye className="h-3.5 w-3.5 shrink-0" />
+                      <span>Ver Diagnóstico</span>
+                    </button>
+
+                    <div className="relative" data-talent-menu-root>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setOpenMenuTalentoId(menuOpen ? null : t.id)
+                        }
+                        title="Mais ações"
+                        aria-label={`Mais ações para ${t.nome}`}
+                        aria-expanded={menuOpen}
+                        className={`inline-flex h-[34px] w-[34px] items-center justify-center rounded-lg border text-slate-600 dark:text-slate-300 transition-colors ${
+                          menuOpen
+                            ? "border-slate-400 bg-slate-100 dark:border-slate-600 dark:bg-slate-800"
+                            : "border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800"
+                        }`}
+                      >
+                        <MoreVertical className="h-4 w-4" />
+                      </button>
+
+                      {menuOpen && (
+                        <div className="absolute right-0 bottom-10 z-40 w-56 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-1.5 shadow-xl text-xs">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setOpenMenuTalentoId(null);
+                              handleOpenEditModal(t);
+                            }}
+                            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
+                          >
+                            <Pencil className="h-3.5 w-3.5 text-slate-500" />
+                            <span>Editar Cadastro</span>
+                          </button>
+
+                          {membroDe.length > 0 ? (
+                            membroDe.map((eq) => (
+                              <button
+                                key={eq.id}
+                                type="button"
+                                onClick={() => {
+                                  setOpenMenuTalentoId(null);
+                                  onNavigateEquipe(eq.nome);
+                                }}
+                                className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
+                              >
+                                <span className="flex items-center gap-2 truncate">
+                                  <UsersRound className="h-3.5 w-3.5 shrink-0 text-[#1D4ED8] dark:text-blue-400" />
+                                  <span className="truncate">Equipe: {eq.nome}</span>
+                                </span>
+                                <ExternalLink className="h-3 w-3 shrink-0 text-slate-400" />
+                              </button>
+                            ))
+                          ) : (
+                            <div className="flex items-center gap-2 px-2.5 py-2 text-slate-400">
+                              <UsersRound className="h-3.5 w-3.5 shrink-0" />
+                              <span>Sem equipe vinculada</span>
+                            </div>
+                          )}
+
+                          {processosDoTalento.length > 0 ? (
+                            processosDoTalento.map((v) => (
+                              <button
+                                key={v.id}
+                                type="button"
+                                onClick={() => {
+                                  setOpenMenuTalentoId(null);
+                                  if (onAnalisarProcesso) onAnalisarProcesso(v.id);
+                                }}
+                                className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
+                              >
+                                <span className="flex items-center gap-2 truncate">
+                                  <Briefcase className="h-3.5 w-3.5 shrink-0 text-[#ea580c]" />
+                                  <span className="truncate">Processo: {v.nome_vaga}</span>
+                                </span>
+                                <ExternalLink className="h-3 w-3 shrink-0 text-slate-400" />
+                              </button>
+                            ))
+                          ) : (
+                            <div className="flex items-center gap-2 px-2.5 py-2 text-slate-400">
+                              <Briefcase className="h-3.5 w-3.5 shrink-0" />
+                              <span>Nenhum processo seletivo</span>
+                            </div>
+                          )}
+
+                          <div className="my-1 border-t border-slate-100 dark:border-slate-800" />
+
+                          <button
+                            type="button"
+                            onClick={() => handleCopyTalentoId(t)}
+                            className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+                          >
+                            <span className="flex items-center gap-2">
+                              <Copy className="h-3.5 w-3.5 text-slate-400" />
+                              <span>Copiar ID</span>
+                            </span>
+                            <span className="font-mono text-[10px] text-slate-400">
+                              #{t.codigo || t.id}
+                            </span>
+                          </button>
+                        </div>
+                      )}
                     </div>
                   </div>
                 </div>
-
-                {/* Equipes Links inside Talent Card (exibido apenas se o talento participar de equipes) */}
-                {membroDe.length > 0 && (
-                  <div className="space-y-1.5 border-t border-slate-100 dark:border-slate-800/80 pt-3">
-                    <div className="flex items-center justify-between">
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                        Equipes Vinculadas ({membroDe.length}):
-                      </span>
-                    </div>
-                    <div className="flex flex-wrap gap-1.5">
-                      {membroDe.map((eq) => (
-                        <button
-                          key={eq.id}
-                          onClick={() => onNavigateEquipe(eq.nome)}
-                          className="rounded-md bg-blue-50 dark:bg-blue-950/40 border border-blue-200/60 dark:border-blue-800/50 px-2 py-0.5 text-[11px] font-medium text-[#18345B] dark:text-[#60A5FA] hover:bg-blue-100 dark:hover:bg-blue-900/60 transition-colors"
-                          title={`Ver detalhes da equipe ${eq.nome}`}
-                        >
-                          {eq.nome}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {/* Card Footer Actions */}
-                <div className="flex items-center justify-between pt-1">
-                  {t.linkedin_url ? (
-                    <a
-                      href={t.linkedin_url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-1 text-xs font-semibold text-[#18345B] dark:text-[#60A5FA] hover:underline"
+              );
+            })}
+          </div>
+        ) : (
+          /* VISÃO LISTA / TABELA EXECUTIVA COMPACTA COM ORDENAÇÃO POR COLUNA */
+          <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0d111d] shadow-2xs">
+            <table className="w-full min-w-[760px] border-collapse text-left text-xs">
+              <thead>
+                <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  <th className="py-2.5 pl-4 pr-3">
+                    <button
+                      type="button"
+                      onClick={() => toggleSort("nome")}
+                      className="inline-flex items-center gap-1 hover:text-slate-900 dark:hover:text-white"
                     >
-                      <Linkedin className="h-3.5 w-3.5" />
-                      LinkedIn
-                    </a>
-                  ) : (
-                    <span className="text-[10px] font-mono text-slate-400">
-                      ID #{t.codigo}
-                    </span>
-                  )}
+                      <span>Talento</span>
+                      {sortCol === "nome" ? (
+                        sortDir === "asc" ? (
+                          <ArrowUp className="h-3 w-3" />
+                        ) : (
+                          <ArrowDown className="h-3 w-3" />
+                        )
+                      ) : (
+                        <ArrowUpDown className="h-3 w-3 opacity-40" />
+                      )}
+                    </button>
+                  </th>
+                  <th className="px-3 py-2.5">
+                    <button
+                      type="button"
+                      onClick={() => toggleSort("cargo")}
+                      className="inline-flex items-center gap-1 hover:text-slate-900 dark:hover:text-white"
+                    >
+                      <span>Cargo · Grupo</span>
+                      {sortCol === "cargo" ? (
+                        sortDir === "asc" ? (
+                          <ArrowUp className="h-3 w-3" />
+                        ) : (
+                          <ArrowDown className="h-3 w-3" />
+                        )
+                      ) : (
+                        <ArrowUpDown className="h-3 w-3 opacity-40" />
+                      )}
+                    </button>
+                  </th>
+                  <th className="px-3 py-2.5">
+                    <button
+                      type="button"
+                      onClick={() => toggleSort("kan")}
+                      className="inline-flex items-center gap-1 hover:text-slate-900 dark:hover:text-white"
+                    >
+                      <span>KAN</span>
+                      {sortCol === "kan" ? (
+                        sortDir === "asc" ? (
+                          <ArrowUp className="h-3 w-3" />
+                        ) : (
+                          <ArrowDown className="h-3 w-3" />
+                        )
+                      ) : (
+                        <ArrowUpDown className="h-3 w-3 opacity-40" />
+                      )}
+                    </button>
+                  </th>
+                  <th className="px-3 py-2.5">
+                    <button
+                      type="button"
+                      onClick={() => toggleSort("equipe")}
+                      className="inline-flex items-center gap-1 hover:text-slate-900 dark:hover:text-white"
+                    >
+                      <span>Equipe</span>
+                      {sortCol === "equipe" ? (
+                        sortDir === "asc" ? (
+                          <ArrowUp className="h-3 w-3" />
+                        ) : (
+                          <ArrowDown className="h-3 w-3" />
+                        )
+                      ) : (
+                        <ArrowUpDown className="h-3 w-3 opacity-40" />
+                      )}
+                    </button>
+                  </th>
+                  <th className="px-3 py-2.5">Nascimento</th>
+                  <th className="py-2.5 pl-3 pr-4 text-right">Ações</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
+                {talentosExibidos.map((t) => {
+                  const membroDe = getEquipesDoTalento(t);
+                  const processosDoTalento = getProcessosDoTalento(t);
+                  const birth = formatBirthDateFriendly(t.data_nascimento);
+                  const menuOpen = openMenuTalentoId === t.id;
+                  const cargoTexto = t.profissao || t.cargo || "Profissional";
+                  const grupoTexto = t.grupo || t.departamento || t.empresa || "Geral";
 
-                  <div className="flex items-center gap-1.5 flex-wrap justify-end">
-                    {membroDe.length > 0 && (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => onNavigateEquipe(membroDe[0].nome)}
-                        className="border-[#18345B]/40 text-[#18345B] hover:bg-[#18345B]/10 dark:text-blue-300 font-semibold gap-1 text-xs"
-                        title={
-                          membroDe.length === 1
-                            ? `Ver equipe "${membroDe[0].nome}" na sessão Equipes`
-                            : `Ver as ${membroDe.length} equipes de ${t.nome} na sessão Equipes`
-                        }
-                      >
-                        <UsersRound className="h-3.5 w-3.5 text-[#18345B] dark:text-[#60A5FA]" />
-                        <span>Equipes</span>
-                        {membroDe.length > 1 && (
-                          <span className="ml-0.5 rounded-full bg-[#18345B]/15 dark:bg-blue-900/60 text-[#18345B] dark:text-blue-200 px-1.5 py-0.2 text-[10px] font-bold">
-                            {membroDe.length}
+                  return (
+                    <tr
+                      key={t.id}
+                      className="hover:bg-slate-50/70 dark:hover:bg-slate-900/40 transition-colors"
+                    >
+                      <td className="py-2.5 pl-4 pr-3">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <img
+                            src={t.avatar}
+                            alt={t.nome}
+                            width={32}
+                            height={32}
+                            className="h-8 w-8 shrink-0 rounded-full border border-slate-200 dark:border-slate-700 object-cover bg-slate-100 dark:bg-slate-800"
+                          />
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <button
+                              type="button"
+                              onClick={() => onInspectTalento(t)}
+                              className="truncate max-w-[210px] font-bold text-[#0B0F19] dark:text-white hover:underline text-left"
+                              title={t.nome}
+                            >
+                              {t.nome}
+                            </button>
+                            {t.linkedin_url && (
+                              <a
+                                href={t.linkedin_url}
+                                target="_blank"
+                                rel="noreferrer"
+                                title="Abrir LinkedIn"
+                                className="shrink-0 text-[#0A66C2] dark:text-sky-400"
+                              >
+                                <Linkedin className="h-3.5 w-3.5" />
+                              </a>
+                            )}
+                          </div>
+                        </div>
+                      </td>
+                      <td className="px-3 py-2.5">
+                        <div
+                          className="truncate max-w-[220px] text-slate-700 dark:text-slate-200 font-medium"
+                          title={`${cargoTexto} · ${grupoTexto}`}
+                        >
+                          {cargoTexto}
+                        </div>
+                        <div className="truncate max-w-[220px] text-[11px] text-slate-400">
+                          {grupoTexto}
+                        </div>
+                      </td>
+                      <td className="px-3 py-2.5">
+                        <span
+                          className={`inline-block whitespace-nowrap rounded-full border px-2 py-0.5 text-[10.5px] font-semibold ${getKanBadgeStyle(
+                            t.kan_nome
+                          )}`}
+                        >
+                          {t.kan_nome}
+                        </span>
+                      </td>
+                      <td className="px-3 py-2.5">
+                        {membroDe.length > 0 ? (
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => onNavigateEquipe(membroDe[0].nome)}
+                              className="truncate max-w-[130px] rounded bg-[#EFF6FF] dark:bg-blue-950/50 px-2 py-0.5 text-[11px] font-semibold text-[#1D4ED8] dark:text-blue-300 hover:underline"
+                            >
+                              {membroDe[0].nome}
+                            </button>
+                            {membroDe.length > 1 && (
+                              <span className="text-[10px] font-bold text-slate-400">
+                                +{membroDe.length - 1}
+                              </span>
+                            )}
+                          </div>
+                        ) : (
+                          <span className="text-[11px] text-slate-400">
+                            Sem equipe
                           </span>
                         )}
-                      </Button>
-                    )}
-                    <TalentProcessosButton
-                      talentoNome={t.nome}
-                      vagas={vagas}
-                      onSelectProcesso={onAnalisarProcesso}
-                    />
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => handleOpenEditModal(t)}
-                      className="border-[#18345B]/40 text-[#18345B] hover:bg-[#18345B]/10 dark:text-blue-300 text-xs"
-                    >
-                      <Pencil className="h-3 w-3 mr-1" />
-                      Editar
-                    </Button>
-                    <Button size="sm" onClick={() => onInspectTalento(t)} className="text-xs">
-                      <Eye className="h-3 w-3 mr-1" />
-                      Diagnóstico
-                    </Button>
-                  </div>
-                </div>
-              </Card>
-            );
-          })}
-        </div>
+                      </td>
+                      <td className="px-3 py-2.5 whitespace-nowrap">
+                        {birth.invalid ? (
+                          <button
+                            type="button"
+                            onClick={() => handleOpenEditModal(t)}
+                            title={birth.label}
+                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-600 dark:text-amber-400 hover:underline"
+                          >
+                            <AlertTriangle className="h-3 w-3" />
+                            <span>Inválida</span>
+                          </button>
+                        ) : (
+                          <span
+                            title={t.data_nascimento}
+                            className="text-slate-500 dark:text-slate-400"
+                          >
+                            {birth.label}
+                          </span>
+                        )}
+                      </td>
+                      <td className="py-2.5 pl-3 pr-4">
+                        <div className="flex items-center justify-end gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => onInspectTalento(t)}
+                            className="inline-flex h-7 items-center gap-1 rounded-md bg-[#0B0F19] hover:bg-[#1E293B] dark:bg-slate-100 dark:text-[#0B0F19] px-2.5 text-[11px] font-semibold text-white transition-colors"
+                          >
+                            <Eye className="h-3 w-3" />
+                            <span>Diagnóstico</span>
+                          </button>
+
+                          <div className="relative" data-talent-menu-root>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setOpenMenuTalentoId(menuOpen ? null : t.id)
+                              }
+                              title="Mais ações"
+                              className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-slate-200 dark:border-slate-700 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+                            >
+                              <MoreVertical className="h-3.5 w-3.5" />
+                            </button>
+
+                            {menuOpen && (
+                              <div className="absolute right-0 top-8 z-40 w-52 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-1.5 shadow-xl text-xs">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setOpenMenuTalentoId(null);
+                                    handleOpenEditModal(t);
+                                  }}
+                                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
+                                >
+                                  <Pencil className="h-3.5 w-3.5 text-slate-500" />
+                                  <span>Editar Cadastro</span>
+                                </button>
+                                {processosDoTalento.map((v) => (
+                                  <button
+                                    key={v.id}
+                                    type="button"
+                                    onClick={() => {
+                                      setOpenMenuTalentoId(null);
+                                      if (onAnalisarProcesso) onAnalisarProcesso(v.id);
+                                    }}
+                                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
+                                  >
+                                    <Briefcase className="h-3.5 w-3.5 shrink-0 text-[#ea580c]" />
+                                    <span className="truncate">{v.nome_vaga}</span>
+                                  </button>
+                                ))}
+                                <button
+                                  type="button"
+                                  onClick={() => handleCopyTalentoId(t)}
+                                  className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+                                >
+                                  <span className="flex items-center gap-2">
+                                    <Copy className="h-3.5 w-3.5 text-slate-400" />
+                                    <span>Copiar ID</span>
+                                  </span>
+                                  <span className="font-mono text-[10px] text-slate-400">
+                                    #{t.codigo || t.id}
+                                  </span>
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
 
         {visibleCount < talentosFiltrados.length && (
           <div className="flex items-center justify-center gap-3 pt-2">
