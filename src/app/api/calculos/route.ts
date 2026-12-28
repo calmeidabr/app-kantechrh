@@ -96,12 +96,42 @@ export async function POST(req: NextRequest) {
 
       const res = await callMamEngine(endpoint, payload || {});
       if (!res.ok) {
-        return NextResponse.json(
-          { success: false, error: res.error },
-          { status: 503 }
-        );
+        // Se o container mam-kantechrh ainda estiver na imagem anterior sem /api/v1/calcular-harmonia-equipe (HTTP 404),
+        // tenta delegar para /api/v1/calcular-harmonia-grupo no próprio mam-kantechrh (zero cálculo no Next.js).
+        if (
+          action === "calcular-harmonia-equipe" &&
+          String(res.error || "").includes("HTTP 404")
+        ) {
+          const rawMembros = Array.isArray(payload?.membros)
+            ? (payload?.membros as Array<Record<string, unknown>>)
+            : [];
+          if (rawMembros.length >= 2) {
+            const groupRes = await callMamEngine<Record<string, unknown>>(
+              "/api/v1/calcular-harmonia-grupo",
+              {
+                membros_atuais: rawMembros.slice(1),
+                candidato: rawMembros[0],
+              }
+            );
+            if (groupRes.ok && groupRes.data) {
+              const g = groupRes.data;
+              const pts = Number(g.totalPts ?? 0);
+              resultData = {
+                ...g,
+                faixa: pts >= 400 ? "Alta" : pts >= 250 ? "Média" : "Baixa",
+              };
+            }
+          }
+        }
+        if (!resultData) {
+          return NextResponse.json(
+            { success: false, error: res.error },
+            { status: 503 }
+          );
+        }
+      } else {
+        resultData = res.data as Record<string, unknown>;
       }
-      resultData = res.data as Record<string, unknown>;
     }
 
     // Se solicitado, persiste o detalhamento de atributos diretamente em public.mapas_salvos no Supabase

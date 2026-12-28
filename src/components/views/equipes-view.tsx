@@ -468,6 +468,9 @@ export function EquipesView({
   const [harmoniaEquipeMap, setHarmoniaEquipeMap] = useState<
     Record<string, HarmoniaEquipeScoreData>
   >({});
+  const [harmoniaErroMap, setHarmoniaErroMap] = useState<
+    Record<string, string>
+  >({});
   const [loadingHarmoniaEqKey, setLoadingHarmoniaEqKey] = useState<
     string | null
   >(null);
@@ -500,6 +503,12 @@ export function EquipesView({
 
     let cancelled = false;
     setLoadingHarmoniaEqKey(eqCacheKey);
+    setHarmoniaErroMap((prev) => {
+      if (!prev[eqCacheKey]) return prev;
+      const next = { ...prev };
+      delete next[eqCacheKey];
+      return next;
+    });
 
     fetch("/api/calculos", {
       method: "POST",
@@ -519,14 +528,30 @@ export function EquipesView({
     })
       .then((r) => r.json())
       .then((res) => {
-        if (!cancelled && res?.success && res?.result) {
+        if (cancelled) return;
+        if (res?.success && res?.result) {
           setHarmoniaEquipeMap((prev) => ({
             ...prev,
             [eqCacheKey]: res.result as HarmoniaEquipeScoreData,
           }));
+        } else {
+          setHarmoniaErroMap((prev) => ({
+            ...prev,
+            [eqCacheKey]:
+              String(res?.error || "Motor mam-kantechrh não retornou o score."),
+          }));
         }
       })
-      .catch(() => {})
+      .catch((err) => {
+        if (cancelled) return;
+        setHarmoniaErroMap((prev) => ({
+          ...prev,
+          [eqCacheKey]:
+            err instanceof Error
+              ? err.message
+              : "Falha de conexão com /api/calculos.",
+        }));
+      })
       .finally(() => {
         if (!cancelled) {
           setLoadingHarmoniaEqKey((curr) =>
@@ -2152,6 +2177,7 @@ export function EquipesView({
                             .sort()
                             .join(",")}`;
                           const harmData = harmoniaEquipeMap[eqHarmKey];
+                          const harmErro = harmoniaErroMap[eqHarmKey];
                           const isLoadingHarm =
                             loadingHarmoniaEqKey === eqHarmKey;
 
@@ -2185,51 +2211,43 @@ export function EquipesView({
                                   borderAccent: "border-red-500/40",
                                 };
 
+                          const emptySubText =
+                            equipeMembrosTalentos.length < 2
+                              ? "Mínimo de 2 integrantes"
+                              : isLoadingHarm
+                              ? "Calculando..."
+                              : "Aguardando motor KAN";
+
                           const criteriosExibicao = harmData?.criterios || [
                             {
                               titulo: "Complementariedade",
                               nota: "—",
                               pts: 0,
-                              sub:
-                                equipeMembrosTalentos.length < 2
-                                  ? "Mínimo de 2 integrantes"
-                                  : "Calculando...",
+                              sub: emptySubText,
                             },
                             {
                               titulo: "Integração Geométrica",
                               nota: "—",
                               pts: 0,
-                              sub:
-                                equipeMembrosTalentos.length < 2
-                                  ? "Mínimo de 2 integrantes"
-                                  : "Calculando...",
+                              sub: emptySubText,
                             },
                             {
                               titulo: "Balanceamento",
                               nota: "—",
                               pts: 0,
-                              sub:
-                                equipeMembrosTalentos.length < 2
-                                  ? "Mínimo de 2 integrantes"
-                                  : "Calculando...",
+                              sub: emptySubText,
                             },
                             {
                               titulo: "Tração Operacional",
                               nota: "—",
                               pts: 0,
-                              sub:
-                                equipeMembrosTalentos.length < 2
-                                  ? "Mínimo de 2 integrantes"
-                                  : "Calculando...",
+                              sub: emptySubText,
                             },
                             {
                               titulo: "Segurança Relacional",
                               nota: "—",
                               pts: 0,
-                              sub:
-                                equipeMembrosTalentos.length < 2
-                                  ? "Mínimo de 2 integrantes"
-                                  : "Calculando...",
+                              sub: emptySubText,
                             },
                           ];
 
@@ -2282,17 +2300,24 @@ export function EquipesView({
                                       Adicione 2+ membros para pontuar
                                     </span>
                                   ) : !harmData ? (
-                                    <Button
-                                      type="button"
-                                      variant="outline"
-                                      size="sm"
-                                      onClick={() =>
-                                        setHarmoniaRetrySeq((s) => s + 1)
-                                      }
-                                      className="text-xs font-semibold"
-                                    >
-                                      Recalcular Harmonia
-                                    </Button>
+                                    <div className="flex flex-col items-end gap-1">
+                                      <Button
+                                        type="button"
+                                        variant="outline"
+                                        size="sm"
+                                        onClick={() =>
+                                          setHarmoniaRetrySeq((s) => s + 1)
+                                        }
+                                        className="text-xs font-semibold"
+                                      >
+                                        Recalcular Harmonia
+                                      </Button>
+                                      {harmErro && (
+                                        <span className="max-w-xs text-right text-[10px] font-medium text-red-600 dark:text-red-400">
+                                          {harmErro}
+                                        </span>
+                                      )}
+                                    </div>
                                   ) : (
                                     <div className="text-right">
                                       <div
