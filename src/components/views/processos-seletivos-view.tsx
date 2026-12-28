@@ -41,6 +41,7 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { KanTrianglesSvg } from "@/components/kan-triangles-svg";
 import { TalentProcessosButton } from "@/components/talent-processos-button";
+import { VagaRequisitosIaSelector } from "@/components/views/vaga-requisitos-ia-selector";
 import {
   EMPRESAS_TENANT,
   DEPARTAMENTOS_OPCOES,
@@ -249,6 +250,11 @@ export function VagasView({
   const [linkVaga, setLinkVaga] = useState("");
   const [depto, setDepto] = useState(DEPARTAMENTOS_OPCOES[1]);
   const [descVaga, setDescVaga] = useState("");
+  const [novaKanIdeal, setNovaKanIdeal] = useState<string[]>([]);
+  const [novaPerfisIdeais, setNovaPerfisIdeais] = useState<string[]>([]);
+  const [novaCategoriasIdeais, setNovaCategoriasIdeais] = useState<string[]>([]);
+  const [novaSoftSkillsIdeais, setNovaSoftSkillsIdeais] = useState<string[]>([]);
+  const [novaIaRevealed, setNovaIaRevealed] = useState(false);
 
   const handleSaveVaga = async () => {
     if (!nomeVaga.trim()) {
@@ -269,11 +275,11 @@ export function VagasView({
           link_vaga: linkVaga.trim() || undefined,
           empresa: chosenEmpresa,
           departamento: depto,
-          kan_ideal: [],
-          perfis_ideais: [],
-          categorias_ideais: [],
+          kan_ideal: novaKanIdeal,
+          perfis_ideais: novaPerfisIdeais,
+          categorias_ideais: novaCategoriasIdeais,
           qualidades_ideais: [],
-          soft_skills_ideais: [],
+          soft_skills_ideais: novaSoftSkillsIdeais,
           descricao_vaga: descVaga.trim(),
           candidatos_associados: [],
         }),
@@ -307,6 +313,11 @@ export function VagasView({
       setNomeVaga("");
       setLinkVaga("");
       setDescVaga("");
+      setNovaKanIdeal([]);
+      setNovaPerfisIdeais([]);
+      setNovaCategoriasIdeais([]);
+      setNovaSoftSkillsIdeais([]);
+      setNovaIaRevealed(false);
       setExpandedVagaId(createdVaga.id);
       setToastMsg(`✅ Vaga "${createdVaga.nome_vaga}" salva e persistida no Supabase com sucesso!`);
     } catch (err) {
@@ -530,31 +541,35 @@ export function VagasView({
               </div>
             </div>
 
-            {/* Mensagem explicativa: Requisitos são definidos no Processo Seletivo */}
-            <div className="rounded-xl border border-[#18345B]/20 dark:border-blue-900/40 bg-[#18345B]/5 dark:bg-blue-950/20 p-4 flex items-start gap-3">
-              <span className="text-xl">🎯</span>
-              <div className="text-xs space-y-1">
-                <strong className="text-[#18345B] dark:text-blue-300 font-semibold block">
-                  Requisitos Comportamentais & Matriz de Avaliação
-                </strong>
-                <p className="text-slate-600 dark:text-slate-400 leading-relaxed">
-                  A definição dos requisitos (KAN Ideal, Perfis, Categorias, Soft Skills e Qualidades) será realizada na etapa de <strong>Processo Seletivo</strong>, onde você poderá personalizá-los livremente ou utilizar a <strong>Inteligência Artificial (IA)</strong> para sugerir a matriz ideal para a vaga.
-                </p>
-              </div>
-            </div>
-
             <div className="space-y-1.5">
               <label className="text-xs font-semibold">
-                Descrição da Vaga (Usada pela IA para sugerir requisitos)
+                Descrição / Texto da Vaga (usado pela análise preditiva de IA)
               </label>
               <textarea
                 value={descVaga}
                 onChange={(e) => setDescVaga(e.target.value)}
-                rows={2}
-                placeholder="Responsabilidades, desafios da posição e cultura da área..."
-                className="w-full rounded-lg border border-slate-200 dark:border-slate-800 bg-card p-3 text-xs"
+                rows={4}
+                placeholder="Cole aqui as responsabilidades, desafios da posição, requisitos e cultura da área..."
+                className="w-full rounded-lg border border-slate-200 dark:border-slate-800 bg-card p-3 text-xs leading-relaxed"
               />
             </div>
+
+            <VagaRequisitosIaSelector
+              nomeVaga={nomeVaga}
+              departamento={depto}
+              senioridade={senioridade}
+              descricaoVaga={descVaga}
+              kanIdeal={novaKanIdeal}
+              setKanIdeal={setNovaKanIdeal}
+              perfisIdeais={novaPerfisIdeais}
+              setPerfisIdeais={setNovaPerfisIdeais}
+              categoriasIdeais={novaCategoriasIdeais}
+              setCategoriasIdeais={setNovaCategoriasIdeais}
+              softSkillsIdeais={novaSoftSkillsIdeais}
+              setSoftSkillsIdeais={setNovaSoftSkillsIdeais}
+              revealed={novaIaRevealed}
+              setRevealed={setNovaIaRevealed}
+            />
 
             <div className="flex items-center gap-2 pt-2">
               <Button onClick={handleSaveVaga} disabled={isCreatingVaga}>
