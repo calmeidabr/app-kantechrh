@@ -39,6 +39,7 @@ import { Input } from "@/components/ui/input";
 import { KanTrianglesSvg } from "@/components/kan-triangles-svg";
 import { TalentProcessosButton } from "@/components/talent-processos-button";
 import { openEquipePdfPrintWindow } from "@/lib/equipe-pdf";
+import { getKanScaleTier } from "@/lib/kan-scale";
 import {
   EMPRESAS_TENANT,
   DEPARTAMENTOS_OPCOES,
@@ -46,6 +47,26 @@ import {
   type TalentoProfile,
   type VagaData,
 } from "@/lib/mock-data";
+
+const HARMONIA_CRITERIO_TETO: Record<string, number> = {
+  complementariedade: 100,
+  "integração geométrica": 100,
+  balanceamento: 150,
+  "tração operacional": 150,
+  "segurança relacional": 100,
+};
+
+function getCriterioTeto(titulo: string): number {
+  return HARMONIA_CRITERIO_TETO[titulo.trim().toLowerCase()] || 100;
+}
+
+function getCriterioDotColor(pts: number, teto: number): string {
+  if (teto <= 0 || pts <= 0) return "#EF4444";
+  const ratio = pts / teto;
+  if (ratio >= 0.7) return "#10B981"; // Esmeralda (Forte)
+  if (ratio >= 0.45) return "#0284C7"; // Azul/Ciano (Bom)
+  return "#F59E0B"; // Âmbar (Atenção)
+}
 
 const EIXOS_COMPORTAMENTAIS = [
   "Liderança",
@@ -365,10 +386,13 @@ export function EquipesView({
     }
   }, [initialOpenEquipe, equipes]);
 
-  // Estados do Mapa de Calor (Paleta e Exibição de Pontos) e Diagnóstico Ampliado da Equipe
-  const [heatmapPalette, setHeatmapPalette] = useState<HeatmapPalette>("emerald");
-  const [showHeatmapValues, setShowHeatmapValues] = useState(false);
-  const [revealedAverageRows, setRevealedAverageRows] = useState<Record<string, boolean>>({});
+  // Estados de Abas da Equipe, Filtros do Diretório, Mapa de Calor (Escala Unificada) e Diagnóstico
+  const [activeEquipeTab, setActiveEquipeTab] = useState<
+    "visao_geral" | "triangulo" | "mapa_calor"
+  >("visao_geral");
+  const [destacarLacunas, setDestacarLacunas] = useState(false);
+  const [filtroListaEmpresa, setFiltroListaEmpresa] = useState("Todas");
+  const [filtroListaDepto, setFiltroListaDepto] = useState("Todos");
   const [diagEquipeMap, setDiagEquipeMap] = useState<
     Record<
       string,
@@ -570,7 +594,9 @@ export function EquipesView({
     cargo: string;
     eixo: string;
     pts: number;
+    index: number;
     label: string;
+    color: string;
   } | null>(null);
 
   // New Team Wizard State
@@ -847,9 +873,28 @@ export function EquipesView({
     setTimeout(() => setToastMsg(null), 3000);
   };
 
+  const empresasListaUnicas = Array.from(
+    new Set(equipes.map((e) => e.empresa).filter(Boolean))
+  ).sort((a, b) => a.localeCompare(b, "pt-BR"));
+  const deptosListaUnicos = Array.from(
+    new Set(equipes.map((e) => e.departamento).filter(Boolean))
+  ).sort((a, b) => a.localeCompare(b, "pt-BR"));
+
   const queryEq = normText(buscaEquipe);
   const equipesFiltradas = equipes
     .filter((eq) => {
+      if (
+        filtroListaEmpresa !== "Todas" &&
+        normText(eq.empresa) !== normText(filtroListaEmpresa)
+      ) {
+        return false;
+      }
+      if (
+        filtroListaDepto !== "Todos" &&
+        normText(eq.departamento) !== normText(filtroListaDepto)
+      ) {
+        return false;
+      }
       if (!queryEq) return true;
       const tokens = queryEq.split(/\s+/).filter(Boolean);
       const nomeNorm = normText(eq.nome);
@@ -1244,37 +1289,99 @@ export function EquipesView({
             MODO 2: LISTA DE EQUIPES + EDIÇÃO DE MEMBROS + TRIÂNGULOS SVG
         ==================================================================== */
         <div className="space-y-4">
-          {/* Search Bar */}
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-            <div className="relative w-full max-w-md">
-              <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
-              <Input
-                value={buscaEquipe}
-                onChange={(e) => {
-                  setBuscaEquipe(e.target.value);
-                  setEquipesPage(1);
-                }}
-                placeholder="Buscar equipe por nome, integrante ou departamento..."
-                className="pl-9 pr-8"
-              />
-              {buscaEquipe && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setBuscaEquipe("");
+          {/* Barra de Ferramentas Unificada: Busca + Empresa + Departamento + Pular para Equipe */}
+          <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
+            <div className="flex flex-1 flex-wrap items-center gap-2">
+              <div className="relative flex-1 min-w-[220px] max-w-md">
+                <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+                <Input
+                  value={buscaEquipe}
+                  onChange={(e) => {
+                    setBuscaEquipe(e.target.value);
                     setEquipesPage(1);
                   }}
-                  className="absolute right-2.5 top-2.5 text-xs text-slate-400 hover:text-slate-600"
-                  title="Limpar busca"
-                >
-                  ✕
-                </button>
-              )}
+                  placeholder="Buscar equipe por nome ou integrante..."
+                  className="pl-9 pr-8 h-9 text-xs"
+                />
+                {buscaEquipe && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setBuscaEquipe("");
+                      setEquipesPage(1);
+                    }}
+                    className="absolute right-2.5 top-2.5 text-xs text-slate-400 hover:text-slate-600"
+                    title="Limpar busca"
+                  >
+                    ✕
+                  </button>
+                )}
+              </div>
+
+              <select
+                value={filtroListaEmpresa}
+                onChange={(e) => {
+                  setFiltroListaEmpresa(e.target.value);
+                  setEquipesPage(1);
+                }}
+                aria-label="Filtrar por Empresa"
+                className="h-9 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-2.5 text-xs font-medium text-slate-700 dark:text-slate-200"
+              >
+                <option value="Todas">Empresa: Todas</option>
+                {empresasListaUnicas.map((emp) => (
+                  <option key={emp} value={emp}>
+                    {emp}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                value={filtroListaDepto}
+                onChange={(e) => {
+                  setFiltroListaDepto(e.target.value);
+                  setEquipesPage(1);
+                }}
+                aria-label="Filtrar por Departamento"
+                className="h-9 max-w-[180px] rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-2.5 text-xs font-medium text-slate-700 dark:text-slate-200"
+              >
+                <option value="Todos">Depto: Todos</option>
+                {deptosListaUnicos.map((d) => (
+                  <option key={d} value={d}>
+                    {d}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                value=""
+                onChange={(e) => {
+                  const chosenId = e.target.value;
+                  if (!chosenId) return;
+                  const targetEq = equipes.find((x) => x.id === chosenId);
+                  if (targetEq) {
+                    setBuscaEquipe("");
+                    setFiltroListaEmpresa("Todas");
+                    setFiltroListaDepto("Todos");
+                    setOpenTrianglesId(targetEq.id);
+                    setEquipesPage(1);
+                  }
+                }}
+                aria-label="Ir direto para equipe"
+                className="h-9 max-w-[190px] rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 px-2.5 text-xs font-semibold text-slate-700 dark:text-slate-200"
+              >
+                <option value="">Ir para equipe... ({equipes.length})</option>
+                {[...equipes]
+                  .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"))
+                  .map((eItem) => (
+                    <option key={eItem.id} value={eItem.id}>
+                      {eItem.nome} ({eItem.membros.length})
+                    </option>
+                  ))}
+              </select>
             </div>
-            <span className="text-xs text-slate-400">
-              {queryEq
-                ? `Resultados filtrados: ${equipesFiltradas.length} de ${equipes.length} equipes`
-                : `Total de ${equipes.length} equipes cadastradas`}
+
+            <span className="text-xs font-medium text-slate-500 dark:text-slate-400 shrink-0">
+              {equipesFiltradas.length} de {equipes.length} equipes
             </span>
           </div>
 
@@ -1326,18 +1433,21 @@ export function EquipesView({
                     (t) =>
                       t.nome.trim().toLowerCase() ===
                       m.nome.trim().toLowerCase()
-                  );
+                  ) ||
+                  talentos.find((t) => normText(t.nome) === normText(m.nome));
                 if (!found) return null;
                 return {
                   nome: m.nome,
                   vertices: found.vertices_triangulo || [1, 2, 3],
                   isLider: Boolean(m.lider),
+                  kanNome: found.kan_nome,
                 };
               })
               .filter(Boolean) as {
                 nome: string;
                 vertices: [number, number, number];
                 isLider: boolean;
+                kanNome?: string;
               }[];
 
             // Talentos vinculados à equipe para exibição no Resumo de Perfis e Mapa de Calor
@@ -1398,17 +1508,51 @@ export function EquipesView({
                             Bloqueada no Plano {eq.plano_atual_label || "FREE"}
                           </Badge>
                         ) : (
-                          <>
-                            <Badge variant="success">
-                              Harmonia: {eq.harmonia}%
-                            </Badge>
-                            {liderObj && (
-                              <Badge variant="orange">
-                                <Crown className="h-3 w-3" />
-                                Líder: {liderObj.nome.split(" ")[0]}
-                              </Badge>
-                            )}
-                          </>
+                          (() => {
+                            const headerHarmKey = `${eq.id}::${equipeMembrosTalentos
+                              .map((t) => t.id)
+                              .sort()
+                              .join(",")}`;
+                            const headerHarm = harmoniaEquipeMap[headerHarmKey];
+                            const headerLoading =
+                              loadingHarmoniaEqKey === headerHarmKey;
+
+                            return (
+                              <>
+                                {headerLoading ? (
+                                  <span className="inline-block h-5 w-24 animate-pulse rounded-full bg-slate-200 dark:bg-slate-800" />
+                                ) : headerHarm ? (
+                                  <Badge
+                                    variant={
+                                      headerHarm.faixa === "Alta"
+                                        ? "success"
+                                        : headerHarm.faixa === "Média"
+                                        ? "orange"
+                                        : "outline"
+                                    }
+                                    className={
+                                      headerHarm.faixa === "Baixa"
+                                        ? "border-red-300 bg-red-50 text-red-700 dark:border-red-800 dark:bg-red-950/40 dark:text-red-300"
+                                        : undefined
+                                    }
+                                    title={`${headerHarm.totalPts} / ${headerHarm.maxPts} pts`}
+                                  >
+                                    Harmonia: {headerHarm.scorePct}% ({headerHarm.totalPts} pts)
+                                  </Badge>
+                                ) : equipeMembrosTalentos.length < 2 ? (
+                                  <Badge variant="secondary">
+                                    2+ integrantes p/ harmonia
+                                  </Badge>
+                                ) : null}
+                                {liderObj && (
+                                  <Badge variant="orange">
+                                    <Crown className="h-3 w-3" />
+                                    Líder: {liderObj.nome.split(" ")[0]}
+                                  </Badge>
+                                )}
+                              </>
+                            );
+                          })()
                         )}
                       </div>
                       {isLockedByPlan ? (
@@ -1699,28 +1843,51 @@ export function EquipesView({
                 )}
 
                 {/* ===========================================================
-                    DRAWER 2: TRIÂNGULOS HARMÔNICOS INTERATIVOS (PLANO KAN)
+                    DRAWER 2: PAINEL ANALÍTICO EM 3 ABAS (VISÃO GERAL | TRIÂNGULO | MAPA DE CALOR)
                 ============================================================ */}
                 {isTriOpen && (
-                  <div className="border-t border-slate-200/80 dark:border-slate-800 bg-white dark:bg-[#0d111d] p-3.5 sm:p-6 space-y-4">
-                    <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                      <div>
-                        <h4 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                          <Triangle className="h-4 w-4 text-[#ea580c]" />
-                          Análise de Harmonia - {eq.nome}
-                        </h4>
-                        <p className="text-xs text-slate-500">
-                          Projeção gráfica dos integrantes. A esfera preta indica o KAN de cada membro.
-                        </p>
+                  <div className="border-t border-slate-200/80 dark:border-slate-800 bg-white dark:bg-[#0d111d] p-4 sm:p-5 space-y-5">
+                    {/* Barra de Abas + Ação de PDF */}
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200/80 dark:border-slate-800 pb-3">
+                      <div
+                        className="inline-flex items-center gap-1 rounded-lg bg-slate-100/80 dark:bg-slate-900 p-1"
+                        role="tablist"
+                      >
+                        {(
+                          [
+                            { id: "visao_geral", label: "Visão Geral" },
+                            { id: "triangulo", label: "Triângulo Harmônico" },
+                            { id: "mapa_calor", label: "Mapa de Calor (9 Eixos)" },
+                          ] as const
+                        ).map((tab) => {
+                          const active = activeEquipeTab === tab.id;
+                          return (
+                            <button
+                              key={tab.id}
+                              type="button"
+                              role="tab"
+                              aria-selected={active}
+                              onClick={() => setActiveEquipeTab(tab.id)}
+                              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-all ${
+                                active
+                                  ? "bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-2xs"
+                                  : "text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
+                              }`}
+                            >
+                              {active && (
+                                <span className="h-1.5 w-1.5 rounded-full bg-[#ea580c]" />
+                              )}
+                              <span>{tab.label}</span>
+                            </button>
+                          );
+                        })}
                       </div>
+
                       <div className="flex flex-wrap items-center gap-2">
-                        <Badge variant="purple">
-                          {triangleMembersInput.length} Membros Projetados
-                        </Badge>
                         {equipeMembrosTalentos.length > 0 && (
                           <Button
                             type="button"
-                            variant="orange"
+                            variant="outline"
                             size="sm"
                             onClick={() => {
                               const svgHtml =
@@ -1785,25 +1952,119 @@ export function EquipesView({
                                   : undefined,
                               });
                             }}
-                            className="gap-2 font-bold shadow-xs text-xs h-9"
+                            className="gap-1.5 font-semibold text-xs h-8"
                           >
-                            <Download className="h-4 w-4 shrink-0" />
-                            <span>Baixar Análise da Equipe PDF</span>
+                            <Download className="h-3.5 w-3.5 shrink-0" />
+                            <span>PDF</span>
                           </Button>
                         )}
                       </div>
                     </div>
 
-                    <div id={`kan-tri-svg-${eq.id}`}>
-                      <KanTrianglesSvg membros={triangleMembersInput} />
+                    {/* ABA 2: TRIÂNGULO HARMÔNICO COM LEGENDA INTERATIVA LATERAL + RESUMO DOS 5 CRITÉRIOS */}
+                    <div
+                      id={`kan-tri-svg-${eq.id}`}
+                      className={activeEquipeTab === "triangulo" ? "block" : "hidden"}
+                    >
+                      {(() => {
+                        const eqTriHarmKey = `${eq.id}::${equipeMembrosTalentos
+                          .map((t) => t.id)
+                          .sort()
+                          .join(",")}`;
+                        const triHarm = harmoniaEquipeMap[eqTriHarmKey];
+                        const triLoading = loadingHarmoniaEqKey === eqTriHarmKey;
+
+                        const sidebarCriteria = (
+                          <div className="space-y-2.5">
+                            <div className="flex items-center justify-between">
+                              <span className="text-[10.5px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                                5 Critérios de Harmonia
+                              </span>
+                              {triHarm && (
+                                <span className="font-mono text-[11px] font-bold text-slate-700 dark:text-slate-200">
+                                  {triHarm.scorePct}%
+                                </span>
+                              )}
+                            </div>
+                            {triLoading ? (
+                              <div className="space-y-2">
+                                {[1, 2, 3, 4, 5].map((n) => (
+                                  <div
+                                    key={n}
+                                    className="h-5 w-full animate-pulse rounded bg-slate-200/80 dark:bg-slate-800"
+                                  />
+                                ))}
+                              </div>
+                            ) : triHarm?.criterios ? (
+                              <div className="space-y-2">
+                                {triHarm.criterios.map((c) => {
+                                  const ptsVal = c.pts ?? 0;
+                                  const teto = getCriterioTeto(c.titulo);
+                                  const dotColor = getCriterioDotColor(ptsVal, teto);
+                                  const pct = Math.min(
+                                    100,
+                                    Math.round((ptsVal / teto) * 100)
+                                  );
+                                  return (
+                                    <div key={c.titulo} className="space-y-1">
+                                      <div className="flex items-center justify-between text-[11px]">
+                                        <span className="flex items-center gap-1.5 font-semibold text-slate-700 dark:text-slate-200 truncate">
+                                          <span
+                                            className="h-2 w-2 rounded-full shrink-0"
+                                            style={{ backgroundColor: dotColor }}
+                                          />
+                                          <span className="truncate">{c.titulo}</span>
+                                        </span>
+                                        <span className="font-mono font-bold text-slate-900 dark:text-white shrink-0">
+                                          {ptsVal}
+                                          <span className="text-[10px] font-normal text-slate-400">
+                                            /{teto}
+                                          </span>
+                                        </span>
+                                      </div>
+                                      <div className="h-1.5 w-full rounded-full bg-slate-200/80 dark:bg-slate-800 overflow-hidden">
+                                        <div
+                                          className="h-full rounded-full transition-all"
+                                          style={{
+                                            width: `${pct}%`,
+                                            backgroundColor: dotColor,
+                                          }}
+                                        />
+                                      </div>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            ) : (
+                              <p className="text-[11px] text-slate-400">
+                                {equipeMembrosTalentos.length < 2
+                                  ? "Adicione 2+ integrantes para calcular."
+                                  : "Aguardando cálculo de harmonia."}
+                              </p>
+                            )}
+                          </div>
+                        );
+
+                        return (
+                          <KanTrianglesSvg
+                            membros={triangleMembersInput}
+                            layout="sidebar"
+                            sidebarExtra={sidebarCriteria}
+                          />
+                        );
+                      })()}
                     </div>
 
-                    {/* ===========================================================
-                        1. RESUMO DO PERFIL DOS INTEGRANTES (Estilo Painel de Controle / Fundo Branco Claro)
-                    ============================================================ */}
+                    {/* ABA 1 (VISÃO GERAL) E ABA 3 (MAPA DE CALOR) */}
                     {equipeMembrosTalentos.length > 0 && (
-                      <div className="mt-8 space-y-6">
-                        <div className="overflow-hidden rounded-xl border-[1.5px] border-[#fb923c] bg-white dark:bg-[#0d111d] shadow-xs">
+                      <div className="space-y-5">
+                        <div
+                          className={
+                            activeEquipeTab === "visao_geral"
+                              ? "overflow-hidden rounded-xl border-[1.5px] border-[#fb923c] bg-white dark:bg-[#0d111d] shadow-xs"
+                              : "hidden"
+                          }
+                        >
                           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#fb923c]/35 bg-[#fb923c]/[0.03] px-4 sm:px-5 py-3 sm:py-3.5">
                             <div>
                               <div className="text-xs font-extrabold uppercase tracking-[1.5px] text-[#f97316]">
@@ -2185,9 +2446,9 @@ export function EquipesView({
                         </div>
 
                         {/* ===========================================================
-                            1.5. SCORE E ANÁLISE DE HARMONIA DA EQUIPE (5 CRITÉRIOS + ALERTAS + FAIXAS)
+                            1.5. SCORE E ANÁLISE DE HARMONIA DA EQUIPE (VISÃO GERAL — SKELETON + COR PROPORCIONAL)
                         ============================================================ */}
-                        {(() => {
+                        {activeEquipeTab === "visao_geral" && (() => {
                           const eqHarmKey = `${eq.id}::${equipeMembrosTalentos
                             .map((t) => t.id)
                             .sort()
@@ -2307,10 +2568,10 @@ export function EquipesView({
 
                                 <div className="flex items-center gap-3">
                                   {isLoadingHarm ? (
-                                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#ea580c]">
-                                      <Loader2 className="h-4 w-4 animate-spin" />
-                                      Calculando harmonia...
-                                    </span>
+                                    <div className="space-y-1.5 text-right">
+                                      <div className="ml-auto h-6 w-28 animate-pulse rounded-md bg-slate-200 dark:bg-slate-800" />
+                                      <div className="ml-auto h-3.5 w-32 animate-pulse rounded bg-slate-100 dark:bg-slate-800/70" />
+                                    </div>
                                   ) : equipeMembrosTalentos.length < 2 ? (
                                     <span className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 px-3 py-1.5 text-xs font-semibold text-slate-500">
                                       Adicione 2+ membros para pontuar
@@ -2468,365 +2729,383 @@ export function EquipesView({
                                 </div>
                               )}
 
-                              {/* 5 Critérios Oficiais da Análise de Harmonia */}
+                              {/* 5 Critérios Oficiais da Análise de Harmonia (Skeleton ao carregar + Cor semântica proporcional ao teto) */}
                               <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
-                                {criteriosExibicao.map((c) => {
-                                  const ptsVal = c.pts ?? 0;
-                                  return (
-                                    <div
-                                      key={c.titulo}
-                                      className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50 p-2.5 text-center"
-                                    >
+                                {isLoadingHarm
+                                  ? [
+                                      "Complementariedade",
+                                      "Integração Geométrica",
+                                      "Balanceamento",
+                                      "Tração Operacional",
+                                      "Segurança Relacional",
+                                    ].map((titulo) => (
                                       <div
-                                        className="text-[10px] font-bold uppercase text-slate-500 truncate"
-                                        title={c.titulo}
+                                        key={titulo}
+                                        className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50 p-2.5 text-center space-y-2"
                                       >
-                                        {c.titulo}
+                                        <div className="text-[10px] font-bold uppercase text-slate-400 truncate">
+                                          {titulo}
+                                        </div>
+                                        <div className="mx-auto h-5 w-14 animate-pulse rounded bg-slate-200 dark:bg-slate-800" />
+                                        <div className="mx-auto h-3 w-20 animate-pulse rounded bg-slate-100 dark:bg-slate-800/70" />
                                       </div>
-                                      <div
-                                        className={`text-base font-extrabold mt-0.5 ${
-                                          ptsVal >= 120
-                                            ? "text-emerald-600"
-                                            : ptsVal === 0 && harmData
-                                            ? "text-red-500"
-                                            : "text-[#ea580c]"
-                                        }`}
-                                      >
-                                        {c.nota}
-                                      </div>
-                                      <div className="text-[10px] text-slate-500 leading-tight mt-0.5">
-                                        {c.sub}
-                                      </div>
-                                    </div>
-                                  );
-                                })}
+                                    ))
+                                  : criteriosExibicao.map((c) => {
+                                      const ptsVal = c.pts ?? 0;
+                                      const teto = getCriterioTeto(c.titulo);
+                                      const dotColor = harmData
+                                        ? getCriterioDotColor(ptsVal, teto)
+                                        : "#94A3B8";
+                                      return (
+                                        <div
+                                          key={c.titulo}
+                                          className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50 p-2.5 text-center"
+                                        >
+                                          <div
+                                            className="flex items-center justify-center gap-1.5 text-[10px] font-bold uppercase text-slate-500"
+                                            title={`${c.titulo} (teto ${teto} pts)`}
+                                          >
+                                            <span
+                                              className="h-2 w-2 rounded-full shrink-0"
+                                              style={{ backgroundColor: dotColor }}
+                                            />
+                                            <span className="truncate">{c.titulo}</span>
+                                          </div>
+                                          <div className="mt-1 text-base font-extrabold text-[#0B0F19] dark:text-white font-mono">
+                                            {harmData ? (
+                                              <>
+                                                {ptsVal}
+                                                <span className="text-[11px] font-semibold text-slate-400">
+                                                  /{teto}
+                                                </span>
+                                              </>
+                                            ) : (
+                                              "—"
+                                            )}
+                                          </div>
+                                          <div className="text-[10px] text-slate-500 leading-tight mt-0.5">
+                                            {c.sub}
+                                          </div>
+                                        </div>
+                                      );
+                                    })}
                               </div>
                             </div>
                           );
                         })()}
 
                         {/* ===========================================================
-                            2. MAPA DE CALOR INTERATIVO - 9 EIXOS COMPORTAMENTAIS
+                            2. ABA 3: MAPA DE CALOR INTERATIVO - 9 EIXOS (ESCALA UNIFICADA KAN 0–100 + MÉDIA SEMPRE VISÍVEL)
                         ============================================================ */}
-                        <div className="rounded-2xl border border-slate-200/80 bg-white p-3 sm:p-5 shadow-xs dark:border-slate-800 dark:bg-[#0d111d]">
-                          <div className="mb-4 flex flex-col justify-between gap-3 lg:flex-row lg:items-center">
-                            <div>
-                              <div className="flex items-center gap-2">
-                                <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                                  Mapa de Calor Interativo — Eixos Comportamentais da
-                                  Equipe
-                                </h3>
-                                <Badge
-                                  variant="secondary"
-                                  className="text-[10px] font-semibold"
-                                >
-                                  {eq.nome}
-                                </Badge>
-                              </div>
-                              <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                                Taxa de Equilíbrio & Intensidade Comportamental{" "}
-                                <span className="font-bold text-[#009e3c] dark:text-emerald-400">
-                                  +3.42%
-                                </span>
-                              </p>
-                            </div>
+                        {activeEquipeTab === "mapa_calor" && (() => {
+                          const eixoAvgs = EIXOS_COMPORTAMENTAIS.map((eixo) => {
+                            const vals = equipeMembrosTalentos.map(
+                              (m) => calcularScoresEixos(m)[eixo] || 0
+                            );
+                            const avg =
+                              vals.length > 0
+                                ? Math.round(
+                                    vals.reduce((a, b) => a + b, 0) / vals.length
+                                  )
+                                : 0;
+                            return { eixo, avg, tier: getKanScaleTier(avg) };
+                          });
+                          const maiorForcaEq = [...eixoAvgs].sort(
+                            (a, b) => b.avg - a.avg
+                          )[0];
+                          const maiorLacunaEq = [...eixoAvgs].sort(
+                            (a, b) => a.avg - b.avg
+                          )[0];
 
-                            {/* Controls: Palette Switcher + Toggle Values */}
-                            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-                              <div className="flex items-center rounded-lg border border-slate-200/80 bg-slate-50 p-0.5 dark:border-slate-800 dark:bg-slate-900">
-                                {(
-                                  [
-                                    {
-                                      id: "emerald",
-                                      label: "Verde",
-                                      dot: "#009e3c",
-                                    },
-                                    { id: "purple", label: "Roxo", dot: "#1D4ED8" },
-                                    {
-                                      id: "orange",
-                                      label: "Laranja",
-                                      dot: "#ea580c",
-                                    },
-                                  ] as const
-                                ).map((pal) => (
-                                  <button
-                                    key={pal.id}
-                                    type="button"
-                                    onClick={() => setHeatmapPalette(pal.id)}
-                                    className={`flex items-center gap-1 sm:gap-1.5 rounded-md px-1.5 sm:px-2 py-0.5 sm:py-1 text-[10px] sm:text-[11px] font-medium transition-all ${
-                                      heatmapPalette === pal.id
-                                        ? "bg-white text-slate-900 shadow-2xs dark:bg-slate-800 dark:text-white"
-                                        : "text-slate-500 hover:text-slate-800 dark:text-slate-400"
-                                    }`}
-                                  >
-                                    <span
-                                      className="h-1.5 w-1.5 sm:h-2 sm:w-2 rounded-full shrink-0"
-                                      style={{ backgroundColor: pal.dot }}
-                                    />
-                                    {pal.label}
-                                  </button>
-                                ))}
-                              </div>
-                            </div>
-                          </div>
-
-                          {/* Squircle Heatmap Table (Alinhamento 100% rigoroso) */}
-                          <div className="overflow-x-auto pb-2">
-                            <table className="w-full min-w-[340px] sm:min-w-[560px] max-w-3xl table-fixed border-separate border-spacing-x-1 sm:border-spacing-x-2 border-spacing-y-1 sm:border-spacing-y-1.5">
-                              {/* Definição rigorosa de colunas compartilhadas */}
-                              <colgroup>
-                                <col className="w-[78px] sm:w-[115px]" />
-                                {equipeMembrosTalentos.map((m) => (
-                                  <col key={m.id} />
-                                ))}
-                                <col /> {/* Coluna Média */}
-                              </colgroup>
-
-                              {/* CABEÇALHO SUPERIOR COM FOTOS E NOMES */}
-                              <thead>
-                                <tr>
-                                  <th className="text-left align-bottom pb-1 px-0.5">
-                                    <span className="text-[8px] sm:text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                                      Dimensões
-                                    </span>
-                                  </th>
-                                  {equipeMembrosTalentos.map((m) => (
-                                    <th
-                                      key={m.id}
-                                      className="text-center align-bottom pb-1 px-0.5"
+                          return (
+                            <div className="rounded-2xl border border-slate-200/80 bg-white p-3.5 sm:p-5 shadow-xs dark:border-slate-800 dark:bg-[#0d111d] space-y-4">
+                              <div className="flex flex-col justify-between gap-3 lg:flex-row lg:items-center">
+                                <div>
+                                  <div className="flex items-center gap-2">
+                                    <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                                      Mapa de Calor — 9 Eixos Comportamentais
+                                    </h3>
+                                    <Badge
+                                      variant="secondary"
+                                      className="text-[10px] font-semibold"
                                     >
-                                      <button
-                                        type="button"
-                                        onClick={() => onInspectTalento(m)}
-                                        className="flex flex-col items-center justify-end w-full cursor-pointer group focus:outline-none"
-                                        title={`Abrir diagnóstico de ${m.nome} (${m.cargo})`}
-                                      >
-                                        <img
-                                          src={m.avatar}
-                                          alt={m.nome}
-                                          className="h-5 w-5 sm:h-6 sm:w-6 rounded-full object-cover ring-1 ring-[#fb923c]/40 group-hover:ring-2 group-hover:ring-[#ea580c] group-hover:scale-105 transition-all mb-1"
-                                        />
-                                        <span className="block w-full truncate text-[8px] sm:text-[10px] font-bold text-slate-700 dark:text-slate-300 group-hover:text-[#ea580c] transition-colors">
-                                          {m.nome.split(" ")[0]}
+                                      Índice KAN (0–100)
+                                    </Badge>
+                                  </div>
+                                  <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                                    Escala unificada: Latente · Em Desenvolvimento · Moderado · Alto · Dominante
+                                  </p>
+                                </div>
+
+                                <button
+                                  type="button"
+                                  onClick={() => setDestacarLacunas((v) => !v)}
+                                  className={`inline-flex h-8 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold transition-colors ${
+                                    destacarLacunas
+                                      ? "border-amber-400 bg-amber-50 text-amber-800 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-300"
+                                      : "border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
+                                  }`}
+                                >
+                                  <AlertTriangle className="h-3.5 w-3.5" />
+                                  <span>
+                                    {destacarLacunas
+                                      ? "Destacando Lacunas"
+                                      : "Destacar Lacunas"}
+                                  </span>
+                                </button>
+                              </div>
+
+                              {/* Squircle Heatmap Table (Coluna MÉDIA sempre visível com Nível · Índice) */}
+                              <div className="overflow-x-auto pb-1">
+                                <table className="w-full min-w-[420px] sm:min-w-[600px] table-fixed border-separate border-spacing-x-1.5 border-spacing-y-1.5">
+                                  <colgroup>
+                                    <col className="w-[95px] sm:w-[120px]" />
+                                    {equipeMembrosTalentos.map((m) => (
+                                      <col key={m.id} />
+                                    ))}
+                                    <col className="w-[100px] sm:w-[125px]" />
+                                  </colgroup>
+
+                                  <thead>
+                                    <tr>
+                                      <th className="text-left align-bottom pb-1 px-0.5">
+                                        <span className="text-[9px] sm:text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                                          Dimensões
                                         </span>
-                                      </button>
-                                    </th>
-                                  ))}
-                                  <th className="text-center align-bottom pb-1 px-0.5">
-                                    <div className="flex flex-col items-center justify-end">
-                                      <span className="inline-flex items-center justify-center rounded-md bg-amber-500/15 dark:bg-amber-400/20 px-1.5 py-0.5 text-[8px] sm:text-[10px] font-black text-amber-700 dark:text-amber-300 uppercase tracking-tight ring-1 ring-amber-500/30">
-                                        Média
-                                      </span>
-                                    </div>
-                                  </th>
-                                </tr>
-                              </thead>
-
-                              {/* LINHAS DOS 9 EIXOS COMPORTAMENTAIS */}
-                              <tbody>
-                                {EIXOS_COMPORTAMENTAIS.map((eixo) => {
-                                  const rowScores = equipeMembrosTalentos.map(
-                                    (m) => calcularScoresEixos(m)[eixo] || 0
-                                  );
-                                  const avgScore =
-                                    rowScores.length > 0
-                                      ? Math.round(
-                                          rowScores.reduce((a, b) => a + b, 0) /
-                                            rowScores.length
-                                        )
-                                      : 0;
-                                  const avgStyle = getHeatmapCellStyle(
-                                    avgScore,
-                                    heatmapPalette
-                                  );
-
-                                  return (
-                                    <tr key={eixo}>
-                                      {/* Rótulo do Eixo */}
-                                      <td className="text-left align-middle pr-1">
-                                        <span
-                                          className="block truncate text-[10px] sm:text-[11px] font-semibold text-slate-600 dark:text-slate-300"
-                                          title={eixo}
+                                      </th>
+                                      {equipeMembrosTalentos.map((m) => (
+                                        <th
+                                          key={m.id}
+                                          className="text-center align-bottom pb-1 px-0.5"
                                         >
-                                          {eixo}
-                                        </span>
-                                      </td>
-
-                                      {/* Células individuais dos membros */}
-                                      {equipeMembrosTalentos.map((m) => {
-                                        const pts =
-                                          calcularScoresEixos(m)[eixo] || 0;
-                                        const style = getHeatmapCellStyle(
-                                          pts,
-                                          heatmapPalette
-                                        );
-                                        return (
-                                          <td
-                                            key={m.id}
-                                            className="p-0 align-middle"
+                                          <button
+                                            type="button"
+                                            onClick={() => onInspectTalento(m)}
+                                            className="flex flex-col items-center justify-end w-full cursor-pointer group focus:outline-none"
+                                            title={`Abrir diagnóstico de ${m.nome} (${m.cargo})`}
                                           >
+                                            <img
+                                              src={m.avatar}
+                                              alt={m.nome}
+                                              className="h-6 w-6 rounded-full object-cover ring-1 ring-slate-200 dark:ring-slate-700 group-hover:ring-2 group-hover:ring-[#ea580c] transition-all mb-1"
+                                            />
+                                            <span className="block w-full truncate text-[9px] sm:text-[10px] font-bold text-slate-700 dark:text-slate-300 group-hover:text-[#ea580c]">
+                                              {m.nome.split(" ")[0]}
+                                            </span>
+                                          </button>
+                                        </th>
+                                      ))}
+                                      <th className="text-center align-bottom pb-1 px-0.5">
+                                        <span className="inline-flex items-center justify-center rounded-md bg-slate-900 dark:bg-slate-100 px-2 py-0.5 text-[9px] sm:text-[10px] font-extrabold text-white dark:text-slate-900 uppercase tracking-wider">
+                                          Média
+                                        </span>
+                                      </th>
+                                    </tr>
+                                  </thead>
+
+                                  <tbody>
+                                    {EIXOS_COMPORTAMENTAIS.map((eixo) => {
+                                      const rowScores = equipeMembrosTalentos.map(
+                                        (m) => calcularScoresEixos(m)[eixo] || 0
+                                      );
+                                      const avgScore =
+                                        rowScores.length > 0
+                                          ? Math.round(
+                                              rowScores.reduce((a, b) => a + b, 0) /
+                                                rowScores.length
+                                            )
+                                          : 0;
+                                      const avgTier = getKanScaleTier(avgScore);
+                                      const avgIsGap = avgScore < 150;
+
+                                      return (
+                                        <tr key={eixo}>
+                                          <td className="text-left align-middle pr-1">
+                                            <span
+                                              className="block truncate text-[10px] sm:text-xs font-semibold text-slate-700 dark:text-slate-300"
+                                              title={eixo}
+                                            >
+                                              {eixo}
+                                            </span>
+                                          </td>
+
+                                          {equipeMembrosTalentos.map((m) => {
+                                            const pts =
+                                              calcularScoresEixos(m)[eixo] || 0;
+                                            const tier = getKanScaleTier(pts);
+                                            const isGap = pts < 150;
+                                            const dimmed =
+                                              destacarLacunas && !isGap;
+
+                                            return (
+                                              <td
+                                                key={m.id}
+                                                className="p-0 align-middle"
+                                              >
+                                                <div
+                                                  onMouseEnter={() =>
+                                                    setHoveredCell({
+                                                      membro: m.nome,
+                                                      cargo: m.cargo,
+                                                      eixo,
+                                                      pts,
+                                                      index: tier.index,
+                                                      label: tier.level,
+                                                      color: tier.color,
+                                                    })
+                                                  }
+                                                  onClick={() =>
+                                                    setHoveredCell({
+                                                      membro: m.nome,
+                                                      cargo: m.cargo,
+                                                      eixo,
+                                                      pts,
+                                                      index: tier.index,
+                                                      label: tier.level,
+                                                      color: tier.color,
+                                                    })
+                                                  }
+                                                  onMouseLeave={() =>
+                                                    setHoveredCell(null)
+                                                  }
+                                                  title={`${m.nome} • ${eixo}: ${tier.level} (${tier.index}/100)`}
+                                                  style={{
+                                                    backgroundColor: tier.badgeBg,
+                                                    color: tier.color,
+                                                    borderColor:
+                                                      destacarLacunas && isGap
+                                                        ? "#F59E0B"
+                                                        : `${tier.color}33`,
+                                                  }}
+                                                  className={`flex h-[32px] sm:h-[38px] w-full cursor-pointer items-center justify-center rounded-lg border text-[9px] sm:text-[10.5px] font-bold transition-all hover:scale-[1.03] ${
+                                                    dimmed ? "opacity-25" : "opacity-100"
+                                                  }`}
+                                                >
+                                                  <span className="truncate px-1">
+                                                    {tier.level === "Em Desenvolvimento"
+                                                      ? "Em Desenv."
+                                                      : tier.level}
+                                                    <span className="hidden sm:inline font-mono opacity-80">
+                                                      {" "}
+                                                      · {tier.index}
+                                                    </span>
+                                                  </span>
+                                                </div>
+                                              </td>
+                                            );
+                                          })}
+
+                                          {/* Coluna MÉDIA sempre visível: Rótulo + Índice 0–100 */}
+                                          <td className="p-0 align-middle">
                                             <div
                                               onMouseEnter={() =>
                                                 setHoveredCell({
-                                                  membro: m.nome,
-                                                  cargo: m.cargo,
+                                                  membro: "Média da Equipe",
+                                                  cargo: eq.nome,
                                                   eixo,
-                                                  pts,
-                                                  label: style.label,
+                                                  pts: avgScore,
+                                                  index: avgTier.index,
+                                                  label: avgTier.level,
+                                                  color: avgTier.color,
                                                 })
                                               }
                                               onClick={() =>
                                                 setHoveredCell({
-                                                  membro: m.nome,
-                                                  cargo: m.cargo,
+                                                  membro: "Média da Equipe",
+                                                  cargo: eq.nome,
                                                   eixo,
-                                                  pts,
-                                                  label: style.label,
+                                                  pts: avgScore,
+                                                  index: avgTier.index,
+                                                  label: avgTier.level,
+                                                  color: avgTier.color,
                                                 })
                                               }
                                               onMouseLeave={() =>
                                                 setHoveredCell(null)
                                               }
-                                              title={`${m.nome} (${m.cargo}) • ${eixo}: ${style.label}`}
+                                              title={`Média da Equipe • ${eixo}: ${avgTier.level} (${avgTier.index}/100)`}
                                               style={{
-                                                backgroundColor: style.bg,
-                                                color: style.text,
+                                                backgroundColor: avgTier.color,
+                                                color: "#FFFFFF",
                                               }}
-                                              className="group relative flex h-[28px] sm:h-[38px] w-full cursor-pointer items-center justify-center rounded-[7px] sm:rounded-[12px] text-[8px] sm:text-[10px] font-bold transition-all duration-200 hover:scale-[1.04] hover:shadow-sm"
+                                              className={`flex h-[32px] sm:h-[38px] w-full cursor-pointer items-center justify-center rounded-lg text-[9px] sm:text-[10.5px] font-extrabold shadow-2xs transition-all hover:scale-[1.03] ${
+                                                destacarLacunas && !avgIsGap
+                                                  ? "opacity-30"
+                                                  : "opacity-100"
+                                              }`}
                                             >
-                                              <span className="transition-opacity duration-150 opacity-95 group-hover:opacity-100">
-                                                {style.label}
+                                              <span className="truncate px-1">
+                                                {avgTier.level === "Em Desenvolvimento"
+                                                  ? "Em Desenv."
+                                                  : avgTier.level}{" "}
+                                                · {avgTier.index}
                                               </span>
                                             </div>
                                           </td>
-                                        );
-                                      })}
-
-                                      {/* Célula da Média da Equipe (Oculta por padrão, exibe apenas ao clicar) */}
-                                      <td className="p-0 align-middle">
-                                        {(() => {
-                                          const avgRowKey = `${eq.id}-${eixo}`;
-                                          const isAvgVisible = Boolean(
-                                            revealedAverageRows[avgRowKey]
-                                          );
-
-                                          return (
-                                            <div
-                                              onClick={() => {
-                                                const nextState = !revealedAverageRows[avgRowKey];
-                                                setRevealedAverageRows((prev) => ({
-                                                  ...prev,
-                                                  [avgRowKey]: nextState,
-                                                }));
-                                                if (nextState) {
-                                                  setHoveredCell({
-                                                    membro: "Média da Equipe",
-                                                    cargo: "Consolidado Geral",
-                                                    eixo,
-                                                    pts: avgScore,
-                                                    label: avgStyle.label,
-                                                  });
-                                                } else {
-                                                  setHoveredCell(null);
-                                                }
-                                              }}
-                                              onMouseEnter={() => {
-                                                if (isAvgVisible) {
-                                                  setHoveredCell({
-                                                    membro: "Média da Equipe",
-                                                    cargo: "Consolidado Geral",
-                                                    eixo,
-                                                    pts: avgScore,
-                                                    label: avgStyle.label,
-                                                  });
-                                                }
-                                              }}
-                                              onMouseLeave={() =>
-                                                setHoveredCell(null)
-                                              }
-                                              title={
-                                                isAvgVisible
-                                                  ? `Média da Equipe • ${eixo}: ${avgStyle.label} (Clique para ocultar)`
-                                                  : `Média da Equipe • ${eixo} (Clique para ver o resultado)`
-                                              }
-                                              style={{
-                                                backgroundColor: avgStyle.bg,
-                                                color: avgStyle.text,
-                                              }}
-                                              className="group relative flex h-[28px] sm:h-[38px] w-full cursor-pointer select-none items-center justify-center rounded-[7px] sm:rounded-[12px] border-2 border-amber-500/70 dark:border-amber-400/70 text-[8px] sm:text-[10px] font-black transition-all duration-200 hover:scale-[1.05] shadow-2xs ring-1 ring-amber-500/20"
-                                            >
-                                              <span
-                                                className={`transition-opacity duration-150 font-extrabold tracking-tight ${
-                                                  isAvgVisible
-                                                    ? "opacity-100"
-                                                    : "opacity-0"
-                                                }`}
-                                              >
-                                                {avgStyle.label}
-                                              </span>
-                                            </div>
-                                          );
-                                        })()}
-                                      </td>
-                                    </tr>
-                                  );
-                                })}
-                              </tbody>
-
-                              {/* RODAPÉ INFERIOR: INTEGRANTES ALINHADOS COM AS COLUNAS */}
-                              <tfoot>
-                                <tr>
-                                  <td className="pt-2 text-left align-middle pr-1">
-                                    <span className="text-[8px] sm:text-[10px] uppercase font-bold tracking-wider text-slate-400">
-                                      INTEGRANTES:
-                                    </span>
-                                  </td>
-                                  {equipeMembrosTalentos.map((m) => (
-                                    <td
-                                      key={m.id}
-                                      className="pt-2 text-center align-middle px-0.5"
-                                    >
-                                      <span
-                                        className="block truncate text-[8px] sm:text-[10px] font-bold text-slate-700 dark:text-slate-300"
-                                        title={m.nome}
-                                      >
-                                        {m.nome.split(" ")[0]}
-                                      </span>
-                                    </td>
-                                  ))}
-                                  <td className="pt-2 text-center align-middle px-0.5">
-                                    <span className="block truncate text-[8px] sm:text-[10px] font-black text-amber-600 dark:text-amber-400 uppercase tracking-tight">
-                                      Média
-                                    </span>
-                                  </td>
-                                </tr>
-                              </tfoot>
-                            </table>
-                          </div>
-
-                          {/* Floating Hover Context Card */}
-                          {hoveredCell && (
-                            <div className="mt-3 sm:mt-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 rounded-xl border border-slate-200/90 bg-slate-50/90 p-2 sm:px-4 sm:py-2 text-[10px] sm:text-xs dark:border-slate-800 dark:bg-slate-900/80">
-                              <div className="flex items-center gap-1.5 truncate">
-                                <span className="font-bold text-slate-900 dark:text-white truncate">
-                                  {hoveredCell.membro}
-                                </span>
-                                <span className="text-slate-400">•</span>
-                                <span className="text-slate-500 dark:text-slate-400 truncate">
-                                  {hoveredCell.cargo}
-                                </span>
+                                        </tr>
+                                      );
+                                    })}
+                                  </tbody>
+                                </table>
                               </div>
-                              <div className="flex items-center gap-2 font-semibold text-[10px] sm:text-xs shrink-0">
-                                <span className="text-slate-600 dark:text-slate-300">
-                                  Eixo {hoveredCell.eixo}:
-                                </span>
-                                <span className="text-[#ea580c] font-bold">
-                                  {hoveredCell.label}
-                                </span>
+
+                              {/* Painel Dinâmico de Insight (Hover/Clique ou Resumo Força vs Lacuna) */}
+                              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/60 px-4 py-2.5 text-xs">
+                                {hoveredCell ? (
+                                  <>
+                                    <div className="flex items-center gap-2 min-w-0">
+                                      <span
+                                        className="h-2.5 w-2.5 rounded-full shrink-0"
+                                        style={{ backgroundColor: hoveredCell.color }}
+                                      />
+                                      <span className="font-bold text-slate-900 dark:text-white truncate">
+                                        {hoveredCell.membro}
+                                      </span>
+                                      <span className="text-slate-400">·</span>
+                                      <span className="text-slate-500 dark:text-slate-400 truncate">
+                                        Eixo {hoveredCell.eixo}
+                                      </span>
+                                    </div>
+                                    <div className="flex items-center gap-2 shrink-0">
+                                      <span
+                                        className="font-extrabold"
+                                        style={{ color: hoveredCell.color }}
+                                      >
+                                        {hoveredCell.label} ({hoveredCell.index}/100)
+                                      </span>
+                                    </div>
+                                  </>
+                                ) : (
+                                  <>
+                                    <div className="flex flex-wrap items-center gap-3 text-slate-600 dark:text-slate-300">
+                                      {maiorForcaEq && (
+                                        <span>
+                                          Força coletiva:{" "}
+                                          <strong className="text-emerald-600 dark:text-emerald-400">
+                                            {maiorForcaEq.eixo} ({maiorForcaEq.tier.level} ·{" "}
+                                            {maiorForcaEq.tier.index})
+                                          </strong>
+                                        </span>
+                                      )}
+                                      {maiorLacunaEq && (
+                                        <span>
+                                          Maior lacuna:{" "}
+                                          <strong className="text-amber-600 dark:text-amber-400">
+                                            {maiorLacunaEq.eixo} ({maiorLacunaEq.tier.level} ·{" "}
+                                            {maiorLacunaEq.tier.index})
+                                          </strong>
+                                        </span>
+                                      )}
+                                    </div>
+                                    <span className="text-[11px] text-slate-400 shrink-0">
+                                      Passe o mouse ou clique em uma célula para inspecionar
+                                    </span>
+                                  </>
+                                )}
                               </div>
                             </div>
-                          )}
-                        </div>
+                          );
+                        })()}
                       </div>
                     )}
                   </div>
