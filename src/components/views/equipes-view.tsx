@@ -884,6 +884,22 @@ export function EquipesView({
       return na.localeCompare(nb);
     });
 
+  const effectiveOpenTrianglesId =
+    queryEq &&
+    equipesFiltradas.length > 0 &&
+    !equipesFiltradas.some((e) => e.id === openTrianglesId)
+      ? equipesFiltradas.find((e) => !e.bloqueada_por_plano)?.id || null
+      : openTrianglesId;
+
+  useEffect(() => {
+    if (
+      effectiveOpenTrianglesId &&
+      effectiveOpenTrianglesId !== openTrianglesId
+    ) {
+      setOpenTrianglesId(effectiveOpenTrianglesId);
+    }
+  }, [effectiveOpenTrianglesId, openTrianglesId]);
+
   return (
     <div className="space-y-6">
       {/* Page Header */}
@@ -2305,9 +2321,16 @@ export function EquipesView({
                                         type="button"
                                         variant="outline"
                                         size="sm"
-                                        onClick={() =>
-                                          setHarmoniaRetrySeq((s) => s + 1)
-                                        }
+                                        onClick={() => {
+                                          setOpenTrianglesId(eq.id);
+                                          setHarmoniaEquipeMap((prev) => {
+                                            if (!prev[eqHarmKey]) return prev;
+                                            const next = { ...prev };
+                                            delete next[eqHarmKey];
+                                            return next;
+                                          });
+                                          setHarmoniaRetrySeq((s) => s + 1);
+                                        }}
                                         className="text-xs font-semibold"
                                       >
                                         Recalcular Harmonia
