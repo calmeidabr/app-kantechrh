@@ -263,7 +263,6 @@ export function DiagnosticoAmpliadoView({
   const [loadingEquipe, setLoadingEquipe] = useState<boolean>(false);
 
   // Expanders state
-  const [openDescCompleta, setOpenDescCompleta] = useState(false);
   const [openDetalhamento9Eixos, setOpenDetalhamento9Eixos] = useState(false);
   const [openDetalhamentoSoftSkills, setOpenDetalhamentoSoftSkills] = useState(false);
   const [openTodasSoftSkills, setOpenTodasSoftSkills] = useState(false);
@@ -1984,6 +1983,245 @@ export function DiagnosticoAmpliadoView({
 
           {diagInd && (
             <>
+              {/* 0. VISÃO RÁPIDA — BOX ÚNICO (BENTO GRID COMPACTO) */}
+              {(() => {
+                const top3Eixos = activeEixosRows.slice(0, 3);
+                const top4Skills = top8SoftSkillsEnriched.slice(0, 4);
+                const extraSkills = top8SoftSkillsEnriched.slice(4);
+                const extraTier =
+                  extraSkills.length > 0
+                    ? getKanScaleTier(extraSkills[0].pts)
+                    : null;
+
+                return (
+                  <div className="overflow-hidden rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0d111d] shadow-xs">
+                    {/* CAMADA 1: TOPO (IDENTIDADE + SELO KAN + AÇÕES RÁPIDAS) */}
+                    <div className="flex flex-col gap-3 border-b border-slate-200/80 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/40 px-5 py-4 sm:flex-row sm:items-start sm:justify-between">
+                      <div className="flex items-start gap-3.5 min-w-0">
+                        {talentoIndividualObj?.avatar ? (
+                          <img
+                            src={talentoIndividualObj.avatar}
+                            alt={diagInd.nome}
+                            className="h-14 w-14 rounded-full border border-slate-200 dark:border-slate-700 object-cover shadow-2xs shrink-0"
+                          />
+                        ) : (
+                          <div className="flex h-14 w-14 items-center justify-center rounded-full border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-lg font-bold text-slate-600 dark:text-slate-300 shrink-0">
+                            {diagInd.nome?.charAt(0)?.toUpperCase() || (
+                              <User className="h-6 w-6" />
+                            )}
+                          </div>
+                        )}
+                        <div className="min-w-0 flex-1">
+                          <div className="text-base sm:text-lg font-extrabold tracking-tight text-slate-900 dark:text-white leading-tight truncate">
+                            {diagInd.nome}
+                          </div>
+                          <div className="mt-0.5 text-xs font-medium text-slate-500 dark:text-slate-400">
+                            {talentoIndividualObj?.cargo ||
+                              "Especialista Corporativo"}
+                            {talentoIndividualObj?.data_nascimento
+                              ? ` · ${talentoIndividualObj.data_nascimento}`
+                              : ""}
+                          </div>
+                          <div className="mt-1.5 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+                            <span className="font-bold text-slate-900 dark:text-white">
+                              &ldquo;{diagInd.perfil_predominante}&rdquo;
+                            </span>
+                            {diagInd.resumo ? ` — ${diagInd.resumo}` : ""}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        <span className="inline-flex items-center gap-1.5 rounded-lg border border-[#fb923c]/40 bg-orange-50 dark:bg-orange-950/40 px-2.5 py-1 text-[11px] font-extrabold uppercase tracking-wide text-[#ea580c] dark:text-[#fb923c]">
+                          {renderKanIcon(
+                            diagInd.kan_nome,
+                            "h-3.5 w-3.5 shrink-0"
+                          )}
+                          <span>KAN: {diagInd.kan_nome}</span>
+                        </span>
+                        <button
+                          type="button"
+                          onClick={handleBaixarDiagnosticoPdf}
+                          title="Baixar Diagnóstico Completo em PDF"
+                          className="inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1 text-[11px] font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
+                        >
+                          <Download className="h-3.5 w-3.5 shrink-0" />
+                          <span>PDF</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleCompartilharDiagnostico}
+                          disabled={isSharingPdf}
+                          title="Compartilhar PDF"
+                          aria-label="Compartilhar PDF"
+                          className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors disabled:opacity-50"
+                        >
+                          {isSharingPdf ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <Share2 className="h-3.5 w-3.5" />
+                          )}
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* CAMADA 2: MIOLO (BENTO GRID DE 3 COLUNAS) */}
+                    <div className="grid grid-cols-1 divide-y divide-slate-200/80 dark:divide-slate-800 md:grid-cols-12 md:divide-x md:divide-y-0">
+                      {/* Coluna 1: Motor & Contexto */}
+                      <div className="md:col-span-4 p-4 sm:p-5 space-y-3.5">
+                        <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                          1. Motor &amp; Contexto
+                        </div>
+                        <div className="space-y-1">
+                          <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-700 dark:text-slate-200">
+                            <Zap className="h-3.5 w-3.5 shrink-0 text-amber-500" />
+                            <span>Forças Centrais</span>
+                          </div>
+                          <p className="pl-5 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+                            {diagInd.forcas}
+                          </p>
+                        </div>
+                        <div className="space-y-1">
+                          <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-700 dark:text-slate-200">
+                            <Compass className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
+                            <span>Onde Brilha Mais</span>
+                          </div>
+                          <p className="pl-5 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+                            {diagInd.contexto}
+                          </p>
+                        </div>
+                      </div>
+
+                      {/* Coluna 2: Eixos Dominantes (Top 3) */}
+                      <div className="md:col-span-5 p-4 sm:p-5 space-y-3">
+                        <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                          2. Eixos Dominantes
+                        </div>
+                        <div className="space-y-3">
+                          {top3Eixos.length > 0 ? (
+                            top3Eixos.map((row) => {
+                              const tier = getKanScaleTier(row.pts);
+                              return (
+                                <div key={row.nome}>
+                                  <div className="mb-1 flex items-baseline justify-between gap-2">
+                                    <span className="text-xs font-semibold text-slate-800 dark:text-slate-100">
+                                      {row.nome}
+                                    </span>
+                                    <span
+                                      className="inline-flex items-center gap-1 text-[11px] font-bold"
+                                      style={{ color: tier.color }}
+                                      title={`${row.pts} pts (${tier.index}/100)`}
+                                    >
+                                      <span className="font-mono">
+                                        {tier.index}
+                                      </span>
+                                      <span className="opacity-50">·</span>
+                                      <span>{tier.level}</span>
+                                    </span>
+                                  </div>
+                                  <div className="relative h-2 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                                    <div
+                                      className="h-full rounded-full transition-all duration-300"
+                                      style={{
+                                        width: `${tier.barPct}%`,
+                                        backgroundColor: tier.color,
+                                      }}
+                                    />
+                                  </div>
+                                </div>
+                              );
+                            })
+                          ) : (
+                            <p className="text-xs text-slate-400">
+                              Nenhum eixo mapeado.
+                            </p>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Coluna 3: Top Soft Skills (Top 4 + indicador +X) */}
+                      <div className="md:col-span-3 p-4 sm:p-5 flex flex-col justify-between gap-3">
+                        <div className="space-y-2.5">
+                          <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                            3. Top Soft Skills
+                          </div>
+                          {top4Skills.length > 0 ? (
+                            <ul className="space-y-1.5">
+                              {top4Skills.map((sk) => {
+                                const tier = getKanScaleTier(sk.pts);
+                                return (
+                                  <li
+                                    key={sk.nome}
+                                    className="flex items-start gap-2 text-xs font-medium text-slate-700 dark:text-slate-200"
+                                  >
+                                    <span
+                                      className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full"
+                                      style={{ backgroundColor: tier.color }}
+                                    />
+                                    <span className="leading-snug">
+                                      {sk.nome}
+                                    </span>
+                                  </li>
+                                );
+                              })}
+                            </ul>
+                          ) : (
+                            <p className="text-xs text-slate-400">
+                              Nenhuma competência mapeada.
+                            </p>
+                          )}
+                        </div>
+
+                        {extraSkills.length > 0 && extraTier && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const el = document.getElementById(
+                                "secao-eixos-softskills"
+                              );
+                              if (el) {
+                                el.scrollIntoView({
+                                  behavior: "smooth",
+                                  block: "start",
+                                });
+                              }
+                            }}
+                            className="inline-flex w-fit items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/70 px-2.5 py-1 text-[11px] font-semibold text-slate-600 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-600 transition-colors"
+                          >
+                            <span>+{extraSkills.length} competências:</span>
+                            <span
+                              className="font-bold"
+                              style={{ color: extraTier.color }}
+                            >
+                              {extraTier.level}
+                            </span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* CAMADA 3: BASE (FAIXA DE ALERTA SUTIL — RISCO PRIORITÁRIO) */}
+                    {(diagInd.risco_prior || diagInd.desc_risco) && (
+                      <div className="flex items-start gap-2.5 border-t border-[#FECACA] dark:border-red-900/50 bg-[#FEF2F2] dark:bg-red-950/30 px-5 py-3 text-xs leading-relaxed text-red-950 dark:text-red-200">
+                        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                        <div>
+                          <span className="font-extrabold uppercase tracking-wide text-red-800 dark:text-red-300">
+                            Atenção / Risco Prioritário:{" "}
+                          </span>
+                          {diagInd.risco_prior && (
+                            <span className="font-bold text-red-950 dark:text-red-100">
+                              {diagInd.risco_prior}
+                              {diagInd.desc_risco ? " — " : ""}
+                            </span>
+                          )}
+                          <span>{diagInd.desc_risco}</span>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
+
               {/* 1. BOX PARTIDO RESPONSIVO COM BORDA LARANJA (4 QUADRANTES + FAIXA INFERIOR KAN) */}
               <div className="overflow-hidden rounded-xl border-[1.5px] border-[#fb923c] bg-white dark:bg-[#0d111d] shadow-xs">
                 <div className="grid grid-cols-1 md:grid-cols-2">
@@ -2059,36 +2297,10 @@ export function DiagnosticoAmpliadoView({
                 </div>
               </div>
 
-              {/* 2. EXPANDER: Ver Descrição Completa do Perfil */}
-              {diagInd.desc_completa &&
-                diagInd.desc_completa !== diagInd.resumo && (
-                  <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0d111d]">
-                    <button
-                      type="button"
-                      onClick={() => setOpenDescCompleta(!openDescCompleta)}
-                      className="flex w-full items-center justify-between px-4 py-3 text-left text-xs font-semibold text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-900/50 transition-colors"
-                    >
-                      <span className="flex items-center gap-2">
-                        {openDescCompleta ? (
-                          <ChevronDown className="h-4 w-4 text-slate-500" />
-                        ) : (
-                          <ChevronRight className="h-4 w-4 text-slate-500" />
-                        )}
-                        Ver Descrição Completa do Perfil
-                      </span>
-                    </button>
-                    {openDescCompleta && (
-                      <div className="border-t border-slate-200 dark:border-slate-800 px-4 py-3.5 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
-                        {diagInd.desc_completa}
-                      </div>
-                    )}
-                  </div>
-                )}
-
               <hr className="border-slate-200/80 dark:border-slate-800" />
 
               {/* 3. DOIS CARDS LADO A LADO: EIXOS COMPORTAMENTAIS & SOFT SKILLS PREDOMINANTES */}
-              <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+              <div id="secao-eixos-softskills" className="grid grid-cols-1 gap-6 md:grid-cols-2">
                 {/* Card Esquerdo: Eixos Comportamentais (Escala Normalizada 0–100 + 5 Faixas Semânticas) */}
                 <div className="w-full max-w-[440px] rounded-xl border-[1.2px] border-[#fb923c] bg-white dark:bg-[#0d111d] p-4 shadow-2xs">
                   <div className="flex items-start justify-between gap-2">
