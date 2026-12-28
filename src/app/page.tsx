@@ -1110,7 +1110,7 @@ export default function KantechApp() {
               />
               <SidebarItem
                 icon={<UserCheck className="h-4 w-4" />}
-                label="Processo Seletivo"
+                label="Processos Seletivos"
                 active={activeRoute === "Processo seletivo"}
                 collapsed={isCollapsed}
                 badge="Match"
@@ -1183,22 +1183,14 @@ export default function KantechApp() {
         )}
       </div>
 
-      {/* Bottom Card: Motor MAM Isolado */}
-      <div className="p-3">
+      {/* Bottom Action: Selo discreto de 1 linha + Cadastrar Talento */}
+      <div className="p-3 border-t border-slate-200/70 dark:border-slate-800/80 space-y-2">
         {!isCollapsed ? (
-          <div className="rounded-xl border border-slate-200/90 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50 p-3.5 space-y-2.5">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-slate-800 dark:text-slate-200">
-                Motor Comportamental KAN
-              </span>
-              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
-                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                Seguro
-              </span>
+          <>
+            <div className="flex items-center justify-center gap-1.5 rounded-lg bg-slate-50 dark:bg-slate-900/60 border border-slate-200/70 dark:border-slate-800 px-2.5 py-1.5 text-[10px] font-medium text-slate-500 dark:text-slate-400">
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 shrink-0" />
+              <span className="truncate">Motor KAN Ativo e Criptografado</span>
             </div>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
-              Processamento comportamental seguro e criptografado na plataforma KantechRH.
-            </p>
             <Button
               onClick={() => navigateTo("Talentos")}
               className="w-full h-8 text-xs font-semibold bg-slate-900 hover:bg-[#18345B] dark:bg-[#2563EB] text-white rounded-lg"
@@ -1206,7 +1198,7 @@ export default function KantechApp() {
               <Plus className="h-3.5 w-3.5" />
               Cadastrar Talento
             </Button>
-          </div>
+          </>
         ) : (
           <Button
             size="icon"
@@ -1339,7 +1331,7 @@ export default function KantechApp() {
       ====================================================================== */}
       <div className="flex flex-1 flex-col overflow-hidden min-w-0">
         {/* TOPBAR / MOBILE NAVBAR */}
-        <header className="flex h-14 items-center justify-between border-b border-slate-200/80 dark:border-slate-800/80 bg-white dark:bg-[#0d111d] px-4 md:px-6 shrink-0">
+        <header className="relative z-30 flex h-14 items-center justify-between border-b border-slate-200/80 dark:border-slate-800/80 bg-white dark:bg-[#0d111d] px-4 md:px-6 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
             {/* Mobile Hamburger Button (triggers Sheet) */}
             <button

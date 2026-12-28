@@ -4,6 +4,7 @@ import React, { useState, useEffect, useMemo } from "react";
 import {
   Search,
   Briefcase,
+  Bookmark,
   Sparkles,
   UserCheck,
   UsersRound,
@@ -157,6 +158,9 @@ export function ProcessoSeletivoView({
   // Filtros do Hub
   const [hubBusca, setHubBusca] = useState("");
   const [hubEmpresa, setHubEmpresa] = useState("Todas");
+  const [hubStatusTab, setHubStatusTab] = useState<
+    "ativos" | "concluidos" | "todos"
+  >("ativos");
 
   // Estado do Modo 1 (Ranking — Pontuação Mapa de Calor)
   const [minPontos, setMinPontos] = useState<number>(300);
@@ -1220,11 +1224,11 @@ export function ProcessoSeletivoView({
   };
 
   // ============================================================================
-  // TELA 1: HUB RESUMIDO DE PROCESSOS SELETIVOS
+  // TELA 1: HUB RESUMIDO DE PROCESSOS SELETIVOS (UX/UI Padrão Linear / Stripe)
   // ============================================================================
   if (screen === "hub" || !vagaAtiva) {
     const qHub = normText(hubBusca);
-    const vagasHubFiltradas = vagas.filter((vg) => {
+    const matchesSearchAndCompany = (vg: VagaData) => {
       if (
         hubEmpresa !== "Todas" &&
         normText(vg.empresa) !== normText(hubEmpresa)
@@ -1233,243 +1237,351 @@ export function ProcessoSeletivoView({
       }
       if (!qHub) return true;
       const searchable = normText(
-        `${vg.nome_vaga} ${vg.empresa} ${vg.departamento} ${vg.senioridade} ${(vg.kan_ideal || []).join(" ")} ${(vg.perfis_ideais || []).join(" ")} ${(vg.soft_skills_ideais || []).join(" ")}`
+        `${vg.nome_vaga} ${vg.empresa} ${vg.departamento} ${vg.senioridade} ${vg.candidato_selecionado || ""} ${(vg.kan_ideal || []).join(" ")} ${(vg.perfis_ideais || []).join(" ")} ${(vg.soft_skills_ideais || []).join(" ")}`
       );
       return qHub
         .split(/\s+/)
         .filter(Boolean)
         .every((tk) => searchable.includes(tk));
+    };
+
+    const vagasBase = vagas.filter(matchesSearchAndCompany);
+    const ativosCount = vagasBase.filter((v) => !v.candidato_selecionado).length;
+    const concluidosCount = vagasBase.filter((v) =>
+      Boolean(v.candidato_selecionado)
+    ).length;
+
+    const vagasHubFiltradas = vagasBase.filter((vg) => {
+      if (hubStatusTab === "ativos") return !vg.candidato_selecionado;
+      if (hubStatusTab === "concluidos") return Boolean(vg.candidato_selecionado);
+      return true;
     });
 
     return (
-      <div className="space-y-6">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <div className="flex items-center gap-2">
-              <Badge variant="orange">Processos Seletivos • Visão Executiva</Badge>
-              <Badge variant="purple">{vagas.length} ativos</Badge>
-            </div>
-            <h1 className="text-2xl font-bold tracking-tight mt-1">
+      <div className="space-y-5">
+        {/* Cabeçalho limpo sem controles disputando espaço no topo */}
+        <div className="flex flex-col gap-1">
+          <div className="flex items-center gap-2">
+            <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
               Processos Seletivos
             </h1>
-            <p className="text-xs text-slate-500">
-              Visualize o resumo de cada processo (Perfil, KAN e Soft Skills) e entre para selecionar talentos por <strong>Ranking (Mapa de Calor)</strong> ou <strong>Harmonia de Equipe</strong>.
-            </p>
+            <span className="inline-flex items-center rounded-full border border-slate-200 dark:border-slate-800 bg-slate-100/80 dark:bg-slate-900 px-2.5 py-0.5 text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+              {vagas.length} {vagas.length === 1 ? "vaga" : "vagas"}
+            </span>
           </div>
-
-          <div className="flex items-center gap-2">
-            <select
-              value={hubEmpresa}
-              onChange={(e) => setHubEmpresa(e.target.value)}
-              className="h-9 rounded-lg border border-slate-200 dark:border-slate-800 bg-card px-3 text-xs font-semibold"
-            >
-              <option value="Todas">Todas as Empresas</option>
-              {EMPRESAS_TENANT.map((emp) => (
-                <option key={emp.id} value={emp.nome}>
-                  {emp.nome}
-                </option>
-              ))}
-            </select>
-            <Button variant="outline" size="sm" onClick={onGoToVagas}>
-              <Briefcase className="h-3.5 w-3.5" />
-              Gerenciar Vagas
-            </Button>
-          </div>
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            Escolha um processo para analisar o <strong>Ranking Comportamental</strong>, simular <strong>Harmonia de Equipe</strong> ou fechar a <strong>Shortlist Final</strong>.
+          </p>
         </div>
 
-        <div className="relative max-w-md">
-          <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
-          <Input
-            value={hubBusca}
-            onChange={(e) => setHubBusca(e.target.value)}
-            placeholder="Buscar processo por título, departamento, KAN, perfil ou soft skill..."
-            className="pl-9"
-          />
+        {/* Abas de Status (Ativos | Concluídos | Todos) + Barra Unificada de Busca e Filtros */}
+        <div className="flex flex-col gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200/80 dark:border-slate-800 pb-2.5">
+            <div className="inline-flex items-center gap-1 rounded-lg bg-slate-100/80 dark:bg-slate-900 p-1">
+              {(
+                [
+                  { id: "ativos", label: "Ativos", count: ativosCount },
+                  { id: "concluidos", label: "Concluídos", count: concluidosCount },
+                  { id: "todos", label: "Todos", count: vagasBase.length },
+                ] as const
+              ).map((tab) => {
+                const isActive = hubStatusTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setHubStatusTab(tab.id)}
+                    className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-all ${
+                      isActive
+                        ? "bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs"
+                        : "text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
+                    }`}
+                  >
+                    <span>{tab.label}</span>
+                    <span
+                      className={`rounded-full px-1.5 py-0.2 text-[10px] font-bold ${
+                        isActive
+                          ? "bg-slate-900 text-white dark:bg-blue-600"
+                          : "bg-slate-200/80 text-slate-600 dark:bg-slate-800 dark:text-slate-400"
+                      }`}
+                    >
+                      {tab.count}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Barra Única: Busca + Filtro Empresa + Gerenciar Vagas */}
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+            <div className="relative flex-1">
+              <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+              <Input
+                value={hubBusca}
+                onChange={(e) => setHubBusca(e.target.value)}
+                placeholder="Buscar por cargo, departamento, KAN, perfil ou soft skill..."
+                className="h-9 pl-9 pr-8 text-xs bg-white dark:bg-slate-950"
+              />
+              {hubBusca && (
+                <button
+                  type="button"
+                  onClick={() => setHubBusca("")}
+                  aria-label="Limpar busca"
+                  className="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-600"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0">
+              <select
+                value={hubEmpresa}
+                onChange={(e) => setHubEmpresa(e.target.value)}
+                className="h-9 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 px-3 text-xs font-medium text-slate-700 dark:text-slate-200"
+              >
+                <option value="Todas">Empresa: Todas</option>
+                {EMPRESAS_TENANT.map((emp) => (
+                  <option key={emp.id} value={emp.nome}>
+                    {emp.nome}
+                  </option>
+                ))}
+              </select>
+
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={onGoToVagas}
+                className="h-9 gap-1.5 text-xs font-semibold shrink-0"
+              >
+                <Briefcase className="h-3.5 w-3.5" />
+                Gerenciar Vagas
+              </Button>
+            </div>
+          </div>
         </div>
 
         {vagasHubFiltradas.length === 0 ? (
-          <Card className="p-10 text-center space-y-3">
+          <Card className="p-10 text-center space-y-3 border-dashed">
             <p className="text-sm font-semibold text-slate-700 dark:text-slate-300">
-              Nenhum processo seletivo encontrado.
+              {hubStatusTab === "ativos" && concluidosCount > 0
+                ? "Nenhum processo ativo encontrado com os filtros atuais."
+                : hubStatusTab === "concluidos"
+                ? "Nenhum processo concluído ainda."
+                : "Nenhum processo seletivo encontrado."}
             </p>
-            <Button size="sm" onClick={onGoToVagas}>
-              <Plus className="h-4 w-4" />
-              Cadastrar Nova Vaga
-            </Button>
+            <div className="flex items-center justify-center gap-2">
+              {hubStatusTab !== "todos" && vagasBase.length > 0 && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setHubStatusTab("todos")}
+                >
+                  Ver todos os processos ({vagasBase.length})
+                </Button>
+              )}
+              <Button size="sm" onClick={onGoToVagas}>
+                <Plus className="h-4 w-4" />
+                Gerenciar Vagas
+              </Button>
+            </div>
           </Card>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 items-stretch">
             {vagasHubFiltradas.map((vg) => {
               const shortListCount = (vg.candidatos_associados || []).length;
               const histCount = (vg.historico_harmonia || []).length;
+              const skills = vg.soft_skills_ideais || [];
+              const visibleSkills = skills.slice(0, 2);
+              const extraSkillsCount = Math.max(0, skills.length - visibleSkills.length);
+              const isConcluido = Boolean(vg.candidato_selecionado);
+
               return (
                 <Card
                   key={vg.id}
-                  className="p-5 flex flex-col justify-between gap-4 hover:border-[#ea580c]/60 transition-all"
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => handleOpenDetalhes(vg.id)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      handleOpenDetalhes(vg.id);
+                    }
+                  }}
+                  className="group relative flex flex-col justify-between gap-4 p-4 sm:p-5 cursor-pointer border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900/60 hover:border-slate-300 dark:hover:border-slate-700 hover:shadow-md transition-all"
                 >
-                  <div className="space-y-3">
-                    <div className="flex items-start justify-between gap-2">
+                  <div className="space-y-3.5">
+                    {/* Topo do card: Depto/Senioridade + Badge discreto de Shortlist */}
+                    <div className="flex items-start justify-between gap-2.5">
                       <div className="min-w-0">
-                        <div className="text-[11px] font-bold uppercase tracking-wider text-[#ea580c]">
-                          {vg.departamento} • {vg.senioridade}
+                        <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">
+                          {vg.departamento} · {vg.senioridade}
                         </div>
-                        <h2 className="text-base font-extrabold text-slate-900 dark:text-white leading-tight mt-0.5">
+                        <h2 className="mt-0.5 text-[15px] font-bold text-slate-900 dark:text-white leading-snug group-hover:text-[#18345B] dark:group-hover:text-blue-400 transition-colors">
                           {vg.nome_vaga}
                         </h2>
-                        <div className="text-xs text-slate-500 mt-0.5">
+                        <div className="mt-0.5 text-xs text-slate-500 dark:text-slate-400 truncate">
                           {vg.empresa}
                           {vg.equipe_associada
-                            ? ` • Equipe: ${vg.equipe_associada}`
+                            ? ` · Equipe: ${vg.equipe_associada}`
                             : ""}
                         </div>
                       </div>
-                      <Badge variant="orange" className="shrink-0">
-                        {shortListCount} Short List
-                      </Badge>
+
+                      <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 px-2.5 py-0.5 text-[11px] font-semibold text-slate-700 dark:text-slate-200">
+                        <span
+                          className={`h-1.5 w-1.5 rounded-full ${
+                            isConcluido ? "bg-emerald-500" : "bg-[#ea580c]"
+                          }`}
+                        />
+                        {shortListCount} Short
+                      </span>
                     </div>
 
-                    <div className="space-y-2.5 pt-3 border-t border-slate-200/80 dark:border-slate-800">
-                      <div>
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1">
-                          KAN Ideal
+                    {/* Matriz compacta neutra (KAN, Perfil, Skills em 1 linha cada) */}
+                    <div className="space-y-2 border-t border-slate-100 dark:border-slate-800/80 pt-3 text-xs">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="w-12 shrink-0 text-[11px] font-semibold text-slate-400">
+                          KAN:
                         </span>
-                        <div className="flex flex-wrap gap-1">
+                        <div className="flex flex-wrap items-center gap-1 min-w-0">
                           {(vg.kan_ideal || []).length > 0 ? (
                             vg.kan_ideal.map((k) => (
-                              <Badge key={k} variant="purple">
+                              <span
+                                key={k}
+                                className="inline-flex items-center rounded-md border border-slate-200/90 dark:border-slate-700 bg-slate-100/70 dark:bg-slate-800 px-2 py-0.5 text-[11px] font-semibold text-slate-700 dark:text-slate-200"
+                              >
                                 {k}
-                              </Badge>
+                              </span>
                             ))
                           ) : (
-                            <span className="text-xs text-slate-400 italic">
+                            <span className="text-[11px] text-slate-400 italic">
                               Não definido
                             </span>
                           )}
                         </div>
                       </div>
 
-                      <div>
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1">
-                          Perfil Ideal
+                      <div className="flex items-baseline gap-2 min-w-0">
+                        <span className="w-12 shrink-0 text-[11px] font-semibold text-slate-400">
+                          Perfil:
                         </span>
-                        <div className="flex flex-wrap gap-1">
-                          {(vg.perfis_ideais || []).length > 0 ? (
-                            vg.perfis_ideais.map((pf) => (
-                              <Badge key={pf} variant="secondary">
-                                {pf}
-                              </Badge>
-                            ))
-                          ) : (
-                            <span className="text-xs text-slate-400 italic">
-                              Não definido
-                            </span>
-                          )}
-                        </div>
+                        <span className="truncate text-xs font-medium text-slate-700 dark:text-slate-300">
+                          {(vg.perfis_ideais || []).length > 0
+                            ? vg.perfis_ideais.join(" · ")
+                            : "Não definido"}
+                        </span>
                       </div>
 
-                      <div>
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1">
-                          Soft Skills
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="w-12 shrink-0 text-[11px] font-semibold text-slate-400">
+                          Skills:
                         </span>
-                        <div className="flex flex-wrap gap-1">
-                          {(vg.soft_skills_ideais || []).length > 0 ? (
-                            (vg.soft_skills_ideais || [])
-                              .slice(0, 4)
-                              .map((sk) => (
-                                <Badge
+                        <div className="flex items-center gap-1 min-w-0 overflow-hidden">
+                          {visibleSkills.length > 0 ? (
+                            <>
+                              {visibleSkills.map((sk) => (
+                                <span
                                   key={sk}
-                                  variant="outline"
-                                  className="border-amber-300/60 bg-amber-50/70 dark:bg-amber-950/30 text-amber-800 dark:text-amber-300 text-[11px]"
+                                  className="inline-flex items-center gap-1 truncate max-w-[130px] rounded-md border border-slate-200/80 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 px-2 py-0.5 text-[11px] font-medium text-slate-600 dark:text-slate-300"
+                                  title={sk}
                                 >
-                                  {sk}
-                                </Badge>
-                              ))
+                                  <span className="h-1 w-1 shrink-0 rounded-full bg-slate-400" />
+                                  <span className="truncate">{sk}</span>
+                                </span>
+                              ))}
+                              {extraSkillsCount > 0 && (
+                                <span className="shrink-0 rounded-md border border-slate-200/80 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 px-1.5 py-0.5 text-[10px] font-semibold text-slate-500">
+                                  +{extraSkillsCount}
+                                </span>
+                              )}
+                            </>
                           ) : (
-                            <span className="text-xs text-slate-400 italic">
-                              Definir no processo
+                            <span className="text-[11px] text-slate-400 italic">
+                              Definir nos detalhes
                             </span>
-                          )}
-                          {(vg.soft_skills_ideais || []).length > 4 && (
-                            <Badge variant="outline" className="text-[11px]">
-                              +{(vg.soft_skills_ideais || []).length - 4}
-                            </Badge>
                           )}
                         </div>
                       </div>
                     </div>
 
+                    {/* Bloco de Concluído (aparece somente na aba Concluídos ou Todos) */}
                     {vg.candidato_selecionado && (
-                      <div className="rounded-xl border-2 border-emerald-500/40 bg-emerald-500/10 p-3 space-y-2">
+                      <div
+                        onClick={(e) => e.stopPropagation()}
+                        className="rounded-xl border border-emerald-500/30 bg-emerald-500/[0.06] p-3 space-y-2"
+                      >
                         <div className="flex items-center justify-between gap-2">
-                          <span className="inline-flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
-                            <Award className="h-3.5 w-3.5" />
-                            Candidato Selecionado
+                          <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
+                            <CheckCircle2 className="h-3.5 w-3.5" />
+                            Selecionado
                           </span>
                           <Badge variant="success" className="text-[10px]">
                             Concluído
                           </Badge>
                         </div>
-                        <div className="text-sm font-extrabold text-slate-900 dark:text-white flex items-center gap-1.5">
-                          <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
-                          <span>{vg.candidato_selecionado}</span>
-                        </div>
-                        <div className="pt-1 flex items-center gap-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                            {vg.candidato_selecionado}
+                          </span>
                           <Button
                             size="sm"
                             variant="outline"
-                            className="h-7 text-[11px] font-bold border-emerald-500/40 text-emerald-800 dark:text-emerald-200 hover:bg-emerald-500/15 w-full"
+                            className="h-7 px-2.5 text-[11px] font-semibold border-emerald-500/35 text-emerald-800 dark:text-emerald-200 hover:bg-emerald-500/15 shrink-0"
                             onClick={() => void handleReabrirProcesso(vg)}
                           >
-                            <RotateCcw className="h-3 w-3" />
-                            Reabrir Processo
+                            <RotateCcw className="h-3 w-3 mr-1" />
+                            Reabrir
                           </Button>
                         </div>
                       </div>
                     )}
 
                     {histCount > 0 && (
-                      <div className="rounded-lg border border-emerald-500/25 bg-emerald-500/5 px-3 py-1.5 text-[11px] text-emerald-700 dark:text-emerald-300 font-medium flex items-center justify-between">
-                        <span>Análises de harmonia salvas</span>
-                        <strong>{histCount}</strong>
+                      <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+                        <span className="inline-flex items-center gap-1">
+                          <History className="h-3 w-3 text-slate-400" />
+                          Análises de harmonia salvas
+                        </span>
+                        <span className="font-semibold text-slate-700 dark:text-slate-200">
+                          {histCount}
+                        </span>
                       </div>
                     )}
                   </div>
 
-                  <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-slate-800/80">
+                  {/* Rodapé limpo em 1 linha: 1 Primário + 1 Secundário + Ícone Bookmark (Shortlist) */}
+                  <div
+                    onClick={(e) => e.stopPropagation()}
+                    className="flex items-center gap-2 border-t border-slate-100 dark:border-slate-800/80 pt-3"
+                  >
+                    <Button
+                      size="sm"
+                      className="h-8 flex-1 bg-[#0B0F19] hover:bg-[#18345B] dark:bg-blue-600 dark:hover:bg-blue-700 text-white text-xs font-semibold shadow-2xs"
+                      onClick={() => handleOpenProcesso(vg.id, "ranking")}
+                    >
+                      Analisar Ranking
+                    </Button>
                     <Button
                       size="sm"
                       variant="outline"
-                      className="w-full border-[#18345B]/30 text-[#18345B] dark:text-blue-200 hover:bg-[#18345B]/10 text-xs font-bold"
-                      onClick={() => handleOpenDetalhes(vg.id)}
+                      className="h-8 px-3 text-xs font-semibold text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800"
+                      onClick={() => handleOpenProcesso(vg.id, "harmonia")}
                     >
-                      <FileText className="h-3.5 w-3.5" />
-                      Detalhes
+                      Harmonia ({shortListCount})
                     </Button>
-                    <div className="grid grid-cols-2 gap-2">
-                      <Button
-                        size="sm"
-                        className="bg-[#18345B] hover:bg-[#18345B]/90 text-white text-xs font-bold"
-                        onClick={() => handleOpenProcesso(vg.id, "ranking")}
-                      >
-                        Ranking (pts)
-                      </Button>
-                      <Button
-                        size="sm"
-                        className="bg-[#ea580c] hover:bg-[#ea580c]/90 text-white text-xs font-bold"
-                        onClick={() => handleOpenProcesso(vg.id, "harmonia")}
-                      >
-                        Harmonia ({shortListCount})
-                      </Button>
-                    </div>
                     <Button
-                      size="sm"
-                      className="w-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold"
+                      size="icon"
+                      variant="outline"
+                      title="Abrir Shortlist Final"
+                      aria-label="Abrir Shortlist Final"
+                      className="h-8 w-8 shrink-0 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-emerald-500/50 hover:text-emerald-700 dark:hover:text-emerald-400 hover:bg-emerald-500/10"
                       onClick={() =>
                         handleOpenProcesso(vg.id, "shortlist_final")
                       }
                     >
-                      <Award className="h-3.5 w-3.5" />
-                      Shortlist Final
+                      <Bookmark className="h-3.5 w-3.5" />
                     </Button>
                   </div>
                 </Card>
