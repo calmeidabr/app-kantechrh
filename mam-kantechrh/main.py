@@ -17,6 +17,7 @@ from services.calculos_app import (
     calcular_match_vaga,
     calcular_harmonia_grupo,
     calcular_harmonia_shortlist,
+    calcular_harmonia_equipe,
     calcular_sinergia_departamento,
     sugerir_requisitos_vaga,
 )
@@ -471,6 +472,16 @@ async def api_calcular_harmonia_shortlist(request: Request):
         return JSONResponse({"error": str(e)}, status_code=500)
 
 
+async def api_calcular_harmonia_equipe(request: Request):
+    try:
+        body = await request.json()
+        membros = body.get("membros") or []
+        res = calcular_harmonia_equipe(membros)
+        return JSONResponse(res)
+    except Exception as e:
+        return JSONResponse({"error": str(e)}, status_code=500)
+
+
 async def api_calcular_sinergia_departamento(request: Request):
     try:
         body = await request.json()
@@ -525,6 +536,11 @@ app = Starlette(
         Route(
             "/api/v1/calcular-harmonia-shortlist",
             api_calcular_harmonia_shortlist,
+            methods=["POST"],
+        ),
+        Route(
+            "/api/v1/calcular-harmonia-equipe",
+            api_calcular_harmonia_equipe,
             methods=["POST"],
         ),
         Route(

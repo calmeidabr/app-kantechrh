@@ -838,6 +838,125 @@ def calcular_harmonia_shortlist(
     return resultados
 
 
+def calcular_harmonia_equipe(membros: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """
+    Calcula o Score de Harmonia consolidado de uma equipe inteira (2+ membros)
+    exclusivamente no container isolado mam-kantechrh.
+    """
+    if len(membros) < 2:
+        return {
+            "totalPts": 0,
+            "maxPts": 550,
+            "scorePct": 0.0,
+            "faixa": "Baixa",
+            "classificacao": "Aguardando no mínimo 2 integrantes",
+            "alertas": [],
+            "temSobreposicaoTotal": False,
+            "temSobreposicaoMesmoKan": False,
+            "criterios": [
+                {"titulo": "Complementariedade", "nota": "0 pts", "pts": 0, "sub": "Mínimo de 2 membros"},
+                {"titulo": "Integração Geométrica", "nota": "0 pts", "pts": 0, "sub": "Mínimo de 2 membros"},
+                {"titulo": "Balanceamento", "nota": "0 pts", "pts": 0, "sub": "Mínimo de 2 membros"},
+                {"titulo": "Tração Operacional", "nota": "0 pts", "pts": 0, "sub": "Mínimo de 2 membros"},
+                {"titulo": "Segurança Relacional", "nota": "0 pts", "pts": 0, "sub": "Mínimo de 2 membros"},
+            ],
+        }
+
+    valid_results = []
+    for idx, membro_alvo in enumerate(membros):
+        outros = [m for j, m in enumerate(membros) if j != idx]
+        valid_results.append(calcular_harmonia_grupo(outros, membro_alvo))
+
+    titulos_padrao = [
+        "Complementariedade",
+        "Integração Geométrica",
+        "Balanceamento",
+        "Tração Operacional",
+        "Segurança Relacional",
+    ]
+
+    criterios_consolidados = []
+    for c_idx, titulo in enumerate(titulos_padrao):
+        soma_pts = 0
+        sub_count: Dict[str, int] = {}
+        for vr in valid_results:
+            lista_crit = vr.get("criterios") or []
+            found = next(
+                (c for c in lista_crit if str(c.get("titulo") or "").lower() == titulo.lower()),
+                lista_crit[c_idx] if c_idx < len(lista_crit) else None,
+            )
+            pts = int(found.get("pts", 0)) if found else 0
+            soma_pts += pts
+            sub_str = str(found.get("sub") or "").strip() if found else ""
+            if sub_str:
+                sub_count[sub_str] = sub_count.get(sub_str, 0) + 1
+
+        media_pts = round(soma_pts / len(valid_results))
+        melhor_sub = "Análise consolidada da equipe"
+        max_freq = 0
+        for sub_txt, freq in sub_count.items():
+            if freq > max_freq:
+                max_freq = freq
+                melhor_sub = sub_txt
+
+        criterios_consolidados.append(
+            {
+                "titulo": titulo,
+                "nota": f"{media_pts} pts",
+                "pts": media_pts,
+                "sub": melhor_sub,
+            }
+        )
+
+    alert_map: Dict[str, Dict[str, Any]] = {}
+    tem_sobreposicao_total = False
+    tem_sobreposicao_mesmo_kan = False
+
+    for vr in valid_results:
+        if vr.get("temSobreposicaoTotal"):
+            tem_sobreposicao_total = True
+        if vr.get("temSobreposicaoMesmoKan"):
+            tem_sobreposicao_mesmo_kan = True
+        for al in vr.get("alertas") or []:
+            a = str(al.get("talentoA") or "").strip()
+            b = str(al.get("talentoB") or "").strip()
+            pair_key = (
+                "::".join(sorted([a.lower(), b.lower()]))
+                if a and b
+                else str(al.get("texto") or "")
+            )
+            existing = alert_map.get(pair_key)
+            if not existing or (
+                al.get("severidade") == "critico"
+                and existing.get("severidade") != "critico"
+            ):
+                if a and b and al.get("mesmoKan"):
+                    norm_texto = f"{a} e {b} apresentam sobreposição total de triângulos no mesmo KAN — risco crítico de repulsão ou polarização na equipe."
+                elif a and b:
+                    norm_texto = f"{a} e {b} apresentam sobreposição total dos vértices do triângulo no Plano de Tesla — atenção à divisão clara de papéis."
+                else:
+                    norm_texto = str(al.get("texto") or "")
+                alert_map[pair_key] = {**al, "texto": norm_texto}
+
+    max_pts = 550
+    total_pts = max(0, min(max_pts, sum(c["pts"] for c in criterios_consolidados)))
+    score_pct = round((total_pts / float(max_pts)) * 100.0, 1)
+    faixa = "Alta" if total_pts >= 400 else ("Média" if total_pts >= 250 else "Baixa")
+    classificacao = f"Harmonia {faixa}"
+
+    return {
+        "totalPts": total_pts,
+        "maxPts": max_pts,
+        "scorePct": score_pct,
+        "faixa": faixa,
+        "classificacao": classificacao,
+        "alertas": list(alert_map.values()),
+        "temSobreposicaoTotal": tem_sobreposicao_total,
+        "temSobreposicaoMesmoKan": tem_sobreposicao_mesmo_kan,
+        "criterios": criterios_consolidados,
+    }
+
+
 def calcular_sinergia_departamento(membros: List[Dict[str, Any]]) -> Dict[str, Any]:
     """Calcula a métrica de sinergia KAN de um departamento/grupo."""
     total = len(membros)
