@@ -765,6 +765,23 @@ export default function KantechApp() {
     });
   };
 
+  const sidebarSearchInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setSidebarCollapsed(false);
+        setTimeout(() => {
+          sidebarSearchInputRef.current?.focus();
+          sidebarSearchInputRef.current?.select();
+        }, 40);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
   const normSearch = (s?: string | null) =>
     (s || "")
       .normalize("NFD")
@@ -783,9 +800,16 @@ export default function KantechApp() {
         t.cargo,
         t.profissao,
         t.departamento,
+        t.empresa,
         t.grupo,
         t.codigo,
         t.email,
+        t.kan_nome,
+        t.perfil_dominante,
+        t.data_nascimento,
+        ...(t.perfis_lista || []),
+        ...(t.categorias_lista || []),
+        ...(t.qualidades_lista || []),
       ].join(" ")
     );
     return terms.every((term) => hay.includes(term));
@@ -808,23 +832,45 @@ export default function KantechApp() {
     .sort((a, b) => {
       if (searchTerms.length === 0) return 0;
       const rank = rankByName(normSearch(searchQuery));
-      return rank(a) - rank(b);
+      const diff = rank(a) - rank(b);
+      return diff !== 0 ? diff : a.nome.localeCompare(b.nome, "pt-BR");
     });
 
   const visibleHomeTalentos = useMemo(() => {
     return filteredTalentos.slice(0, homeTalentosVisibleCount);
   }, [filteredTalentos, homeTalentosVisibleCount]);
 
-  const sidebarSearchResults =
-    sidebarTerms.length > 0
-      ? (() => {
-          const rank = rankByName(normSearch(sidebarQuery));
-          return talentos
-            .filter((t) => matchTalentoSearch(t, sidebarTerms))
-            .sort((a, b) => rank(a) - rank(b))
-            .slice(0, 8);
-        })()
-      : [];
+  const sidebarSearchAllTalentos = useMemo(() => {
+    if (sidebarTerms.length === 0) return [];
+    const qNorm = normSearch(sidebarQuery);
+    const rank = rankByName(qNorm);
+    return talentos
+      .filter((t) => matchTalentoSearch(t, sidebarTerms))
+      .sort((a, b) => {
+        const diff = rank(a) - rank(b);
+        return diff !== 0 ? diff : a.nome.localeCompare(b.nome, "pt-BR");
+      });
+  }, [talentos, sidebarQuery, sidebarTerms]);
+
+  const sidebarSearchResults = sidebarSearchAllTalentos.slice(0, 40);
+
+  const sidebarEquipeResults = useMemo(() => {
+    if (sidebarTerms.length === 0) return [];
+    return equipes
+      .filter((eq) => {
+        const hay = normSearch(
+          [
+            eq.nome,
+            eq.empresa,
+            eq.departamento,
+            ...eq.membros.map((m) => m.nome),
+          ].join(" ")
+        );
+        return sidebarTerms.every((term) => hay.includes(term));
+      })
+      .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"))
+      .slice(0, 12);
+  }, [equipes, sidebarTerms]);
 
   const chartPerfisCategorias = useMemo(() => {
     // 7 perfis metodológicos na ordem oficial do gráfico do MundoKan
@@ -981,25 +1027,34 @@ export default function KantechApp() {
           <div className="relative">
             <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-slate-400" />
             <input
+              ref={sidebarSearchInputRef}
               type="text"
+              inputMode="search"
+              autoComplete="off"
               value={sidebarQuery}
               onChange={(e) => setSidebarQuery(e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === "Escape") setSidebarQuery("");
-                if (e.key === "Enter" && sidebarSearchResults[0]) {
-                  handleInspectTalento(sidebarSearchResults[0]);
-                  setSidebarQuery("");
-                  setMobileMenuOpen(false);
+                if (e.key === "Enter") {
+                  if (sidebarSearchResults[0]) {
+                    handleInspectTalento(sidebarSearchResults[0]);
+                    setSidebarQuery("");
+                    setMobileMenuOpen(false);
+                  } else if (sidebarEquipeResults[0]) {
+                    handleNavigateEquipe(sidebarEquipeResults[0].nome);
+                    setSidebarQuery("");
+                    setMobileMenuOpen(false);
+                  }
                 }
               }}
-              placeholder="Buscar talento..."
-              className="h-9 w-full rounded-lg border border-slate-200/90 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 pl-8 pr-10 text-xs text-slate-700 dark:text-slate-200 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#18345B]/20 focus:border-[#18345B]"
+              placeholder="Buscar talento ou equipe..."
+              className="h-9 w-full rounded-lg border border-slate-200/90 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 pl-8 pr-10 text-base sm:text-xs text-slate-700 dark:text-slate-200 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#18345B]/20 focus:border-[#18345B]"
             />
             {sidebarQuery ? (
               <button
                 type="button"
                 onClick={() => setSidebarQuery("")}
-                className="absolute right-2 top-2 inline-flex h-5 w-5 items-center justify-center rounded text-xs text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+                className="absolute right-2 top-2 inline-flex h-5 w-5 items-center justify-center rounded text-xs text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
                 aria-label="Limpar busca"
               >
                 ✕
@@ -1010,31 +1065,82 @@ export default function KantechApp() {
               </kbd>
             )}
             {sidebarTerms.length > 0 && (
-              <div className="absolute left-0 right-0 top-10 z-50 max-h-80 overflow-y-auto rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-1 shadow-lg">
-                {sidebarSearchResults.length === 0 ? (
-                  <div className="px-2.5 py-2 text-[11px] text-slate-400">
-                    Nenhum talento encontrado.
+              <div className="absolute left-0 right-0 top-10 z-50 max-h-96 overflow-y-auto overscroll-contain rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-1 shadow-xl">
+                {sidebarSearchResults.length === 0 &&
+                sidebarEquipeResults.length === 0 ? (
+                  <div className="px-2.5 py-2.5 text-[11px] text-slate-400 text-center">
+                    Nenhum talento ou equipe encontrado para &ldquo;{sidebarQuery}&rdquo;.
                   </div>
                 ) : (
-                  sidebarSearchResults.map((t) => (
-                    <button
-                      key={t.id}
-                      type="button"
-                      onClick={() => {
-                        handleInspectTalento(t);
-                        setSidebarQuery("");
-                        setMobileMenuOpen(false);
-                      }}
-                      className="flex w-full flex-col items-start rounded-md px-2.5 py-1.5 text-left hover:bg-slate-100 dark:hover:bg-slate-800"
-                    >
-                      <span className="text-xs font-semibold text-slate-800 dark:text-slate-100 truncate w-full">
-                        {t.nome}
-                      </span>
-                      <span className="text-[10px] text-slate-400 truncate w-full">
-                        {[t.cargo, t.departamento].filter(Boolean).join(" • ")}
-                      </span>
-                    </button>
-                  ))
+                  <>
+                    {sidebarSearchResults.length > 0 && (
+                      <div>
+                        <div className="px-2.5 pt-1 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400 flex items-center justify-between">
+                          <span>Talentos</span>
+                          <span>{sidebarSearchAllTalentos.length}</span>
+                        </div>
+                        {sidebarSearchResults.map((t) => (
+                          <button
+                            key={t.id}
+                            type="button"
+                            onClick={() => {
+                              handleInspectTalento(t);
+                              setSidebarQuery("");
+                              setMobileMenuOpen(false);
+                            }}
+                            className="flex w-full flex-col items-start rounded-md px-2.5 py-1.5 text-left hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                          >
+                            <span className="text-xs font-semibold text-slate-800 dark:text-slate-100 truncate w-full">
+                              {t.nome}
+                            </span>
+                            <span className="text-[10px] text-slate-400 truncate w-full">
+                              {[t.cargo || t.profissao, t.departamento, t.kan_nome]
+                                .filter(Boolean)
+                                .join(" · ")}
+                            </span>
+                          </button>
+                        ))}
+                        {sidebarSearchAllTalentos.length > sidebarSearchResults.length && (
+                          <div className="px-2.5 py-1 text-[10px] text-slate-400 text-center">
+                            +{sidebarSearchAllTalentos.length - sidebarSearchResults.length} talentos — refine a busca
+                          </div>
+                        )}
+                      </div>
+                    )}
+                    {sidebarEquipeResults.length > 0 && (
+                      <div
+                        className={
+                          sidebarSearchResults.length > 0
+                            ? "mt-1 border-t border-slate-100 dark:border-slate-800 pt-1"
+                            : ""
+                        }
+                      >
+                        <div className="px-2.5 pt-1 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400 flex items-center justify-between">
+                          <span>Equipes</span>
+                          <span>{sidebarEquipeResults.length}</span>
+                        </div>
+                        {sidebarEquipeResults.map((eq) => (
+                          <button
+                            key={eq.id}
+                            type="button"
+                            onClick={() => {
+                              handleNavigateEquipe(eq.nome);
+                              setSidebarQuery("");
+                              setMobileMenuOpen(false);
+                            }}
+                            className="flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                          >
+                            <span className="text-xs font-semibold text-slate-800 dark:text-slate-100 truncate">
+                              {eq.nome}
+                            </span>
+                            <span className="text-[10px] text-slate-400 shrink-0">
+                              {eq.membros.length} membros
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </>
                 )}
               </div>
             )}

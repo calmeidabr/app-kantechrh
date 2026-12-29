@@ -38,6 +38,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
+import { SearchableSelect } from "@/components/ui/searchable-select";
 import { KanTrianglesSvg } from "@/components/kan-triangles-svg";
 import { VagaRequisitosIaSelector } from "@/components/views/vaga-requisitos-ia-selector";
 import {
@@ -3492,20 +3493,25 @@ export function ProcessoSeletivoView({
                 </div>
 
                 {harmoniaTargetMode === "equipe" ? (
-                  <select
+                  <SearchableSelect
+                    className="w-56"
+                    ariaLabel="Selecionar equipe alvo da harmonia"
+                    placeholder="Buscar equipe..."
+                    emptyMessage="Nenhuma equipe encontrada."
                     value={selectedEquipeNome}
-                    onChange={(e) => {
-                      setSelectedEquipeNome(e.target.value);
+                    options={equipes.map((eq) => ({
+                      value: eq.nome,
+                      label: eq.nome,
+                      sublabel: `${eq.membros.length} membros`,
+                      searchText: [eq.empresa, eq.departamento]
+                        .filter(Boolean)
+                        .join(" "),
+                    }))}
+                    onChange={(val) => {
+                      setSelectedEquipeNome(val);
                       setActiveHarmoniaIdx(0);
                     }}
-                    className="h-8 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 px-2.5 text-xs font-semibold text-slate-900 dark:text-white"
-                  >
-                    {equipes.map((eq) => (
-                      <option key={eq.id} value={eq.nome}>
-                        {eq.nome} ({eq.membros.length} integrantes)
-                      </option>
-                    ))}
-                  </select>
+                  />
                 ) : (
                   <select
                     value={selectedDeptNome}
@@ -3956,17 +3962,22 @@ export function ProcessoSeletivoView({
                 </div>
 
                 {harmoniaTargetMode === "equipe" ? (
-                  <select
+                  <SearchableSelect
+                    className="w-56"
+                    ariaLabel="Selecionar equipe para o Shortlist Final"
+                    placeholder="Buscar equipe..."
+                    emptyMessage="Nenhuma equipe encontrada."
                     value={selectedEquipeNome}
-                    onChange={(e) => setSelectedEquipeNome(e.target.value)}
-                    className="h-8 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 px-2.5 text-xs font-semibold text-slate-900 dark:text-white"
-                  >
-                    {equipes.map((eq) => (
-                      <option key={eq.id} value={eq.nome}>
-                        {eq.nome} ({eq.membros.length} integrantes)
-                      </option>
-                    ))}
-                  </select>
+                    options={equipes.map((eq) => ({
+                      value: eq.nome,
+                      label: eq.nome,
+                      sublabel: `${eq.membros.length} membros`,
+                      searchText: [eq.empresa, eq.departamento]
+                        .filter(Boolean)
+                        .join(" "),
+                    }))}
+                    onChange={(val) => setSelectedEquipeNome(val)}
+                  />
                 ) : (
                   <select
                     value={selectedDeptNome}

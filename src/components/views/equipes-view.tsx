@@ -36,6 +36,7 @@ import {
 } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
+import { SearchableSelect } from "@/components/ui/searchable-select";
 import { KanTrianglesSvg } from "@/components/kan-triangles-svg";
 import { TalentProcessosButton } from "@/components/talent-processos-button";
 import { openEquipePdfPrintWindow } from "@/lib/equipe-pdf";
@@ -1352,10 +1353,28 @@ export function EquipesView({
                 ))}
               </select>
 
-              <select
+              <SearchableSelect
+                className="w-full sm:w-52"
+                ariaLabel="Ir direto para equipe"
+                placeholder={`Ir para equipe... (${equipes.length})`}
+                emptyMessage="Nenhuma equipe encontrada."
                 value=""
-                onChange={(e) => {
-                  const chosenId = e.target.value;
+                resetAfterSelect
+                options={[...equipes]
+                  .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"))
+                  .map((eItem) => ({
+                    value: eItem.id,
+                    label: eItem.nome,
+                    sublabel: `${eItem.membros.length}`,
+                    searchText: [
+                      eItem.empresa,
+                      eItem.departamento,
+                      ...eItem.membros.map((m) => m.nome),
+                    ]
+                      .filter(Boolean)
+                      .join(" "),
+                  }))}
+                onChange={(chosenId) => {
                   if (!chosenId) return;
                   const targetEq = equipes.find((x) => x.id === chosenId);
                   if (targetEq) {
@@ -1366,18 +1385,7 @@ export function EquipesView({
                     setEquipesPage(1);
                   }
                 }}
-                aria-label="Ir direto para equipe"
-                className="h-9 max-w-[190px] rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 px-2.5 text-xs font-semibold text-slate-700 dark:text-slate-200"
-              >
-                <option value="">Ir para equipe... ({equipes.length})</option>
-                {[...equipes]
-                  .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"))
-                  .map((eItem) => (
-                    <option key={eItem.id} value={eItem.id}>
-                      {eItem.nome} ({eItem.membros.length})
-                    </option>
-                  ))}
-              </select>
+              />
             </div>
 
             <span className="text-xs font-medium text-slate-500 dark:text-slate-400 shrink-0">

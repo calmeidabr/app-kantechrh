@@ -31,6 +31,7 @@ import { TalentoProfile, EquipeData, VagaData } from "@/lib/mock-data";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { SearchableSelect } from "@/components/ui/searchable-select";
 import { KanTrianglesSvg } from "@/components/kan-triangles-svg";
 import { TalentEquipesButton } from "@/components/talent-equipes-button";
 import { TalentProcessosButton } from "@/components/talent-processos-button";
@@ -1390,136 +1391,70 @@ export function DiagnosticoAmpliadoView({
             </button>
           </div>
 
-          {/* Combobox Pesquisável Unificado */}
-          <div className="relative w-full sm:w-80 lg:w-96" data-diag-combobox-root>
-            <button
-              type="button"
-              onClick={() => setComboboxOpen((prev) => !prev)}
-              aria-expanded={comboboxOpen}
-              className="flex h-9 w-full items-center justify-between gap-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 text-xs font-medium text-slate-800 dark:text-slate-100 hover:border-slate-300 dark:hover:border-slate-700 focus:outline-none focus:ring-2 focus:ring-[#0B0F19] transition-colors"
-            >
-              <span className="flex items-center gap-2 min-w-0">
-                <Search className="h-3.5 w-3.5 text-slate-400 shrink-0" />
-                <span className="truncate font-semibold">
-                  {isModoEquipe
-                    ? equipeSelNome
-                    : talentoSelNome || "Selecionar talento..."}
-                </span>
-              </span>
-              <ChevronDown
-                className={`h-3.5 w-3.5 text-slate-400 shrink-0 transition-transform ${
-                  comboboxOpen ? "rotate-180" : ""
-                }`}
-              />
-            </button>
-
-            {comboboxOpen && (
-              <div className="absolute right-0 top-10 z-50 w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl overflow-hidden">
-                <div className="border-b border-slate-100 dark:border-slate-800 p-2">
-                  <div className="relative">
-                    <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-slate-400" />
-                    <input
-                      autoFocus
-                      type="text"
-                      value={isModoEquipe ? buscaEquipeDiag : buscaTalentoDiag}
-                      onChange={(e) => {
-                        if (isModoEquipe) {
-                          setBuscaEquipeDiag(e.target.value);
-                        } else {
-                          setBuscaTalentoDiag(e.target.value);
-                        }
-                      }}
-                      placeholder={
-                        isModoEquipe
-                          ? "Buscar equipe..."
-                          : "Buscar talento por nome..."
-                      }
-                      className="h-8 w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-950 pl-8 pr-7 text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-[#ea580c]"
-                    />
-                    {(isModoEquipe ? buscaEquipeDiag : buscaTalentoDiag) && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (isModoEquipe) setBuscaEquipeDiag("");
-                          else setBuscaTalentoDiag("");
-                        }}
-                        className="absolute right-2 top-1.5 text-xs text-slate-400 hover:text-slate-600"
-                      >
-                        ✕
-                      </button>
-                    )}
-                  </div>
-                </div>
-
-                <div className="max-h-64 overflow-y-auto p-1">
-                  {isModoEquipe ? (
-                    equipesComboboxFiltradas.length > 0 ? (
-                      equipesComboboxFiltradas.map((eq) => {
-                        const selected = eq.nome === equipeSelNome;
-                        return (
-                          <button
-                            key={eq.id}
-                            type="button"
-                            onClick={() => {
-                              setEquipeSelNome(eq.nome);
-                              setBuscaEquipeDiag("");
-                              setComboboxOpen(false);
-                            }}
-                            className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-xs transition-colors ${
-                              selected
-                                ? "bg-slate-100 dark:bg-slate-800 font-bold text-slate-900 dark:text-white"
-                                : "text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800/60"
-                            }`}
-                          >
-                            <span className="truncate">{eq.nome}</span>
-                            <span className="shrink-0 text-[10px] font-medium text-slate-400">
-                              {eq.bloqueada_por_plano
-                                ? `Bloqueada (${eq.plano_atual_label || "FREE"})`
-                                : `${eq.membros.length} membros`}
-                            </span>
-                          </button>
-                        );
-                      })
-                    ) : (
-                      <div className="py-4 text-center text-xs text-slate-400">
-                        Nenhuma equipe encontrada.
-                      </div>
-                    )
-                  ) : talentosComboboxFiltrados.length > 0 ? (
-                    talentosComboboxFiltrados.slice(0, 80).map((t) => {
-                      const selected = t.nome === talentoSelNome;
-                      return (
-                        <button
-                          key={t.id}
-                          type="button"
-                          onClick={() => {
-                            setTalentoSelNome(t.nome);
-                            if (onSelectTalento) onSelectTalento(t);
-                            setBuscaTalentoDiag("");
-                            setComboboxOpen(false);
-                          }}
-                          className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-xs transition-colors ${
-                            selected
-                              ? "bg-slate-100 dark:bg-slate-800 font-bold text-slate-900 dark:text-white"
-                              : "text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800/60"
-                          }`}
-                        >
-                          <span className="truncate">{t.nome}</span>
-                          <span className="shrink-0 text-[10px] font-medium text-slate-400">
-                            {t.kan_nome}
-                          </span>
-                        </button>
-                      );
-                    })
-                  ) : (
-                    <div className="py-4 text-center text-xs text-slate-400">
-                      Nenhum talento encontrado.
-                    </div>
-                  )}
-                </div>
-              </div>
-            )}
-          </div>
+          {/* Combobox Pesquisável Direto (Mobile-first: abre teclado ao tocar e filtra por qualquer trecho) */}
+          <SearchableSelect
+            className="w-full sm:w-80 lg:w-96"
+            ariaLabel={
+              isModoEquipe
+                ? "Buscar e selecionar equipe"
+                : "Buscar e selecionar talento"
+            }
+            placeholder={
+              isModoEquipe
+                ? "Digite para buscar equipe..."
+                : "Digite para buscar talento..."
+            }
+            emptyMessage={
+              isModoEquipe
+                ? "Nenhuma equipe encontrada."
+                : "Nenhum talento encontrado."
+            }
+            value={isModoEquipe ? equipeSelNome : talentoSelNome}
+            options={
+              isModoEquipe
+                ? equipes.map((eq) => ({
+                    value: eq.nome,
+                    label: eq.nome,
+                    sublabel: eq.bloqueada_por_plano
+                      ? `Bloqueada (${eq.plano_atual_label || "FREE"})`
+                      : `${eq.membros.length} membros`,
+                    searchText: [
+                      eq.empresa,
+                      eq.departamento,
+                      ...eq.membros.map((m) => m.nome),
+                    ]
+                      .filter(Boolean)
+                      .join(" "),
+                  }))
+                : talentos.map((t) => ({
+                    value: t.nome,
+                    label: t.nome,
+                    sublabel: t.kan_nome,
+                    searchText: [
+                      t.cargo,
+                      t.profissao,
+                      t.departamento,
+                      t.empresa,
+                      t.grupo,
+                      t.codigo,
+                    ]
+                      .filter(Boolean)
+                      .join(" "),
+                  }))
+            }
+            onChange={(selectedVal) => {
+              if (isModoEquipe) {
+                setEquipeSelNome(selectedVal);
+                setBuscaEquipeDiag("");
+              } else {
+                setTalentoSelNome(selectedVal);
+                const found = talentos.find((t) => t.nome === selectedVal);
+                if (found && onSelectTalento) onSelectTalento(found);
+                setBuscaTalentoDiag("");
+              }
+              setComboboxOpen(false);
+            }}
+          />
         </div>
       </div>
 

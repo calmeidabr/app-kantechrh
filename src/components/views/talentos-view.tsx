@@ -38,6 +38,7 @@ import {
 } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
+import { SearchableSelect } from "@/components/ui/searchable-select";
 import {
   EMPRESAS_TENANT,
   DEPARTAMENTOS_OPCOES,
@@ -1234,24 +1235,32 @@ export function TalentosView({
               <option value="Finalidade">KAN: Finalidade</option>
             </select>
 
-            <select
+            <SearchableSelect
+              className="w-full sm:w-52"
+              ariaLabel="Filtrar por Equipe"
+              placeholder="Filtrar equipe..."
+              emptyMessage="Nenhuma equipe encontrada."
               value={filtroEquipe}
-              onChange={(e) => {
-                setFiltroEquipe(e.target.value);
+              clearable
+              clearValue="TODAS"
+              options={[
+                { value: "TODAS", label: "Equipe: Todas" },
+                { value: "__COM_EQUIPE__", label: "Com equipe vinculada" },
+                { value: "__SEM_EQUIPE__", label: "Sem equipe" },
+                ...equipesOrdenadas.map((eq) => ({
+                  value: eq.nome,
+                  label: eq.nome,
+                  sublabel: `${eq.membros.length}`,
+                  searchText: [eq.empresa, eq.departamento]
+                    .filter(Boolean)
+                    .join(" "),
+                })),
+              ]}
+              onChange={(val) => {
+                setFiltroEquipe(val || "TODAS");
                 setVisibleCount(27);
               }}
-              aria-label="Filtrar por Equipe"
-              className="h-9 max-w-[200px] rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 text-xs font-medium text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-[#0B0F19]"
-            >
-              <option value="TODAS">Equipe: Todas</option>
-              <option value="__COM_EQUIPE__">Com equipe vinculada</option>
-              <option value="__SEM_EQUIPE__">Sem equipe</option>
-              {equipesOrdenadas.map((eq) => (
-                <option key={eq.id} value={eq.nome}>
-                  {eq.nome}
-                </option>
-              ))}
-            </select>
+            />
 
             {hasActiveFilters && (
               <button
