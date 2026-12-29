@@ -179,6 +179,7 @@ export function ProcessoSeletivoView({
   const [candidatoEmSelecao, setCandidatoEmSelecao] = useState<string>("");
   const [isSavingCandidatoSelecionado, setIsSavingCandidatoSelecionado] =
     useState(false);
+  const [showAlvoMembros, setShowAlvoMembros] = useState(false);
 
   // Filtros do Hub
   const [hubBusca, setHubBusca] = useState("");
@@ -2798,74 +2799,91 @@ export function ProcessoSeletivoView({
     : [];
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4 pt-2 pb-20">
       {toastMsg && (
-        <div className="rounded-xl border border-[#ea580c]/30 bg-orange-500/10 px-4 py-3 text-xs font-semibold text-[#ea580c] flex items-center justify-between">
+        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 px-4 py-2.5 text-xs font-semibold flex items-center justify-between shadow-sm">
           <span>{toastMsg}</span>
-          <button onClick={() => setToastMsg(null)} className="ml-3">
+          <button onClick={() => setToastMsg(null)} className="ml-3 opacity-75 hover:opacity-100 cursor-pointer">
             ✕
           </button>
         </div>
       )}
 
-      {/* Cabeçalho Compacto do Processo + Seletor de Modo */}
-      <Card className="p-4 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3 flex-wrap">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setScreen("hub")}
-            >
-              <ArrowLeft className="h-3.5 w-3.5" />
-              Todos os Processos
-            </Button>
-            <div>
-              <h1 className="text-lg font-extrabold leading-tight text-slate-900 dark:text-white">
-                {vagaAtiva.nome_vaga}
-              </h1>
-              <div className="text-xs text-slate-500">
-                {vagaAtiva.empresa} • {vagaAtiva.departamento} •{" "}
-                {vagaAtiva.senioridade}
+      {/* Cabeçalho Compacto do Processo + Stepper Minimalista */}
+      <Card className="overflow-hidden border-slate-200/90 dark:border-slate-800 shadow-xs">
+        <div className="px-4 pt-3.5 pb-3 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setScreen("hub")}
+                className="h-8 px-2.5 text-xs font-semibold border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 shrink-0"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" />
+                Processos
+              </Button>
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h1 className="text-base sm:text-lg font-extrabold leading-snug text-slate-900 dark:text-white truncate">
+                    {vagaAtiva.nome_vaga}
+                  </h1>
+                  <span className="hidden sm:inline text-slate-300 dark:text-slate-700">·</span>
+                  <span className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                    {vagaAtiva.empresa} · {vagaAtiva.departamento} · {vagaAtiva.senioridade}
+                  </span>
+                </div>
+                {((vagaAtiva.kan_ideal || []).length > 0 || (vagaAtiva.perfis_ideais || []).length > 0) && (
+                  <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                    {(vagaAtiva.kan_ideal || []).map((k) => (
+                      <span
+                        key={k}
+                        className="inline-flex items-center rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-2 py-0.5 text-[10px] font-semibold text-slate-700 dark:text-slate-300"
+                      >
+                        KAN: {k}
+                      </span>
+                    ))}
+                    {(vagaAtiva.perfis_ideais || []).map((pf) => (
+                      <span
+                        key={pf}
+                        className="inline-flex items-center rounded-md bg-slate-100/80 dark:bg-slate-800/80 px-2 py-0.5 text-[10px] font-medium text-slate-600 dark:text-slate-300"
+                      >
+                        {pf}
+                      </span>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
-          </div>
 
-          <div className="flex flex-wrap items-center gap-1.5">
-            {(vagaAtiva.kan_ideal || []).map((k) => (
-              <Badge key={k} variant="purple">
-                KAN: {k}
-              </Badge>
-            ))}
-            {(vagaAtiva.perfis_ideais || []).map((pf) => (
-              <Badge key={pf} variant="secondary">
-                {pf}
-              </Badge>
-            ))}
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => handleOpenDetalhes(vagaAtiva.id)}
-              className="ml-1"
-            >
-              <FileText className="h-3.5 w-3.5" />
-              Detalhes
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setCustomizeOpen(!customizeOpen)}
-            >
-              <SlidersHorizontal className="h-3.5 w-3.5" />
-              Requisitos / IA
-              {customizeOpen ? (
-                <ChevronUp className="h-3.5 w-3.5" />
-              ) : (
-                <ChevronDown className="h-3.5 w-3.5" />
-              )}
-            </Button>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => handleOpenDetalhes(vagaAtiva.id)}
+                className="h-8 px-2.5 text-xs font-semibold border-slate-200 dark:border-slate-700"
+              >
+                <FileText className="h-3.5 w-3.5" />
+                Detalhes
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setCustomizeOpen(!customizeOpen)}
+                className={`h-8 px-2.5 text-xs font-semibold border-slate-200 dark:border-slate-700 ${
+                  customizeOpen ? "bg-slate-100 dark:bg-slate-800" : ""
+                }`}
+              >
+                <SlidersHorizontal className="h-3.5 w-3.5" />
+                IA / Critérios
+                {customizeOpen ? (
+                  <ChevronUp className="h-3.5 w-3.5" />
+                ) : (
+                  <ChevronDown className="h-3.5 w-3.5" />
+                )}
+              </Button>
+            </div>
           </div>
-        </div>
 
         {/* Painel Recolhível de Ajuste de Requisitos & IA */}
         {customizeOpen && (
@@ -3082,16 +3100,16 @@ export function ProcessoSeletivoView({
 
         {/* Banner de Candidato Selecionado no Processo (com opção de Reabrir) */}
         {vagaAtiva.candidato_selecionado && (
-          <div className="rounded-xl border-2 border-emerald-500/40 bg-emerald-500/10 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="rounded-xl border border-emerald-200 dark:border-emerald-800/60 bg-emerald-50/70 dark:bg-emerald-950/30 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
-              <div className="rounded-full bg-emerald-600 text-white p-1.5">
+              <div className="rounded-full bg-emerald-600/15 text-emerald-700 dark:text-emerald-300 p-1.5">
                 <Award className="h-4 w-4" />
               </div>
               <div>
-                <div className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
-                  Processo Concluído • Candidato Selecionado
+                <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
+                  Processo Concluído · Candidato Selecionado
                 </div>
-                <div className="text-sm font-extrabold text-slate-900 dark:text-white">
+                <div className="text-sm font-bold text-slate-900 dark:text-white">
                   {vagaAtiva.candidato_selecionado}
                 </div>
               </div>
@@ -3100,7 +3118,7 @@ export function ProcessoSeletivoView({
               <Button
                 size="sm"
                 variant="outline"
-                className="border-emerald-500/40 text-emerald-800 dark:text-emerald-200 hover:bg-emerald-500/15 font-bold text-xs"
+                className="h-8 border-emerald-300 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200 hover:bg-emerald-100/60 dark:hover:bg-emerald-900/40 font-semibold text-xs"
                 onClick={() => void handleReabrirProcesso(vagaAtiva)}
               >
                 <RotateCcw className="h-3.5 w-3.5" />
@@ -3109,78 +3127,70 @@ export function ProcessoSeletivoView({
             </div>
           </div>
         )}
+        </div>
 
-        {/* Seletor de Modo: Ranking (Mapa de Calor) vs Harmonia de Equipe vs Shortlist Final */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-2 border-t border-slate-200/80 dark:border-slate-800">
-          <button
-            type="button"
-            onClick={() => setActiveMode("ranking")}
-            className={`rounded-xl px-4 py-3 text-left border transition-all cursor-pointer ${
-              activeMode === "ranking"
-                ? "bg-[#18345B] text-white border-[#18345B] shadow-sm"
-                : "border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40 hover:border-[#18345B]/50"
-            }`}
-          >
-            <div className="text-xs font-extrabold">
-              1. Seleção por Ranking (Mapa de Calor)
-            </div>
-            <div
-              className={`text-[11px] mt-0.5 ${
-                activeMode === "ranking"
-                  ? "text-blue-100"
-                  : "text-slate-500"
-              }`}
-            >
-              Escala em pontos (120–840 pts) + Fine-Tune por pontuação para montar o Short List
-            </div>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveMode("harmonia")}
-            className={`rounded-xl px-4 py-3 text-left border transition-all cursor-pointer ${
-              activeMode === "harmonia"
-                ? "bg-[#ea580c] text-white border-[#ea580c] shadow-sm"
-                : "border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40 hover:border-[#ea580c]/50"
-            }`}
-          >
-            <div className="text-xs font-extrabold">
-              2. Harmonia de Equipe (Short List — {shortlistTalentos.length})
-            </div>
-            <div
-              className={`text-[11px] mt-0.5 ${
-                activeMode === "harmonia"
-                  ? "text-orange-100"
-                  : "text-slate-500"
-              }`}
-            >
-              Escolha Equipe ou Departamento e plote os triângulos 1 a 1 no Plano de Tesla
-            </div>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveMode("shortlist_final")}
-            className={`rounded-xl px-4 py-3 text-left border transition-all cursor-pointer ${
-              activeMode === "shortlist_final"
-                ? "bg-emerald-600 text-white border-emerald-600 shadow-sm"
-                : "border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40 hover:border-emerald-600/50"
-            }`}
-          >
-            <div className="text-xs font-extrabold flex items-center gap-1.5">
-              <Award className="h-3.5 w-3.5" />
-              3. Shortlist Final ({shortlistFinalOrdenada.length})
-            </div>
-            <div
-              className={`text-[11px] mt-0.5 ${
-                activeMode === "shortlist_final"
-                  ? "text-emerald-100"
-                  : "text-slate-500"
-              }`}
-            >
-              Maiores pontuadores em Ranking + Harmonia e seleção do candidato
-            </div>
-          </button>
+        {/* Stepper Minimalista Linear (Regra 90/10 — Deep Blue #0B0F19 ativo) */}
+        <div
+          role="tablist"
+          aria-label="Etapas do Processo Seletivo"
+          className="flex items-center gap-1 sm:gap-6 px-4 border-t border-slate-200/80 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/30 overflow-x-auto"
+        >
+          {[
+            {
+              id: "ranking" as const,
+              step: "1",
+              label: "Ranking",
+              count: rankingFiltrado.length,
+            },
+            {
+              id: "harmonia" as const,
+              step: "2",
+              label: "Harmonia",
+              count: shortlistTalentos.length,
+            },
+            {
+              id: "shortlist_final" as const,
+              step: "3",
+              label: "Shortlist Final",
+              count: shortlistFinalOrdenada.length,
+            },
+          ].map((tab) => {
+            const isActive = activeMode === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={isActive}
+                onClick={() => setActiveMode(tab.id)}
+                className={`relative flex items-center gap-2 py-3 px-1.5 text-xs font-bold whitespace-nowrap transition-colors cursor-pointer border-b-2 -mb-px ${
+                  isActive
+                    ? "border-[#0B0F19] dark:border-white text-[#0B0F19] dark:text-white"
+                    : "border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
+                }`}
+              >
+                <span
+                  className={`inline-flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-extrabold transition-colors ${
+                    isActive
+                      ? "bg-[#0B0F19] text-white dark:bg-white dark:text-slate-950"
+                      : "border border-slate-300 dark:border-slate-600 text-slate-500 dark:text-slate-400"
+                  }`}
+                >
+                  {tab.step}
+                </span>
+                <span>{tab.label}</span>
+                <span
+                  className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular-nums ${
+                    isActive
+                      ? "bg-slate-200/80 dark:bg-slate-800 text-slate-900 dark:text-white"
+                      : "bg-slate-100 dark:bg-slate-800/60 text-slate-500 dark:text-slate-400"
+                  }`}
+                >
+                  {tab.count}
+                </span>
+              </button>
+            );
+          })}
         </div>
       </Card>
 
@@ -3188,47 +3198,51 @@ export function ProcessoSeletivoView({
           MODO 1: SELEÇÃO POR RANKING (PONTUAÇÃO MAPA DE CALOR + FINE-TUNE PTS)
       ==================================================================== */}
       {activeMode === "ranking" && (
-        <Card className="p-4 sm:p-5 space-y-4">
-          {/* Fine-Tune por Pontuação */}
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50 p-3.5">
-            <div className="flex flex-wrap items-center gap-3">
-              <span className="text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-200">
-                Fine-Tune (Pontuação):
-              </span>
-              <input
-                type="range"
-                min={0}
-                max={750}
-                step={10}
-                value={minPontos}
-                onChange={(e) => setMinPontos(Number(e.target.value))}
-                className="w-36 accent-[#ea580c] cursor-pointer"
+        <Card className="p-4 sm:p-5 space-y-4 border-slate-200/90 dark:border-slate-800">
+          {/* Barra de Filtro Única e Limpa (sem botões duplicados de navegação) */}
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/40 px-3.5 py-2.5">
+            <div className="relative flex-1 min-w-[180px] max-w-xs">
+              <Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-slate-400" />
+              <Input
+                value={buscaRanking}
+                onChange={(e) => setBuscaRanking(e.target.value)}
+                placeholder="Filtrar talento..."
+                className="h-8 pl-8 text-xs bg-white dark:bg-slate-950 border-slate-200 dark:border-slate-800"
               />
-              <span
-                className="rounded-md px-2.5 py-0.5 text-xs font-extrabold"
-                style={{
-                  backgroundColor: minTierStyle.bg,
-                  color: minTierStyle.text,
-                }}
-              >
-                ≥ {minPontos} pts • {minTierStyle.label}
-              </span>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3">
+              <div className="flex items-center gap-2">
+                <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                  Corte: <strong className="text-slate-900 dark:text-white tabular-nums">≥ {minPontos} pts</strong>
+                </span>
+                <input
+                  type="range"
+                  min={0}
+                  max={750}
+                  step={10}
+                  value={minPontos}
+                  onChange={(e) => setMinPontos(Number(e.target.value))}
+                  className="w-28 sm:w-36 accent-[#0B0F19] dark:accent-white cursor-pointer"
+                />
+              </div>
+
               <div className="flex flex-wrap items-center gap-1">
                 {[
                   { pts: 0, lbl: "Todos" },
-                  { pts: 150, lbl: "150+ Discreto" },
-                  { pts: 300, lbl: "300+ Médio" },
-                  { pts: 450, lbl: "450+ Alto" },
-                  { pts: 600, lbl: "600+ Muito Alto" },
+                  { pts: 150, lbl: "150+" },
+                  { pts: 300, lbl: "300+" },
+                  { pts: 450, lbl: "450+" },
+                  { pts: 600, lbl: "600+" },
                 ].map((preset) => (
                   <button
                     key={preset.pts}
                     type="button"
                     onClick={() => setMinPontos(preset.pts)}
-                    className={`rounded-md border px-2 py-0.5 text-[11px] font-bold transition cursor-pointer ${
+                    className={`rounded-md border px-2.5 py-1 text-[11px] font-semibold transition cursor-pointer ${
                       minPontos === preset.pts
-                        ? "bg-[#18345B] text-white border-[#18345B]"
-                        : "border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300"
+                        ? "bg-[#0B0F19] text-white border-[#0B0F19] dark:bg-white dark:text-slate-950 dark:border-white"
+                        : "border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-600 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-600"
                     }`}
                   >
                     {preset.lbl}
@@ -3236,44 +3250,16 @@ export function ProcessoSeletivoView({
                 ))}
               </div>
             </div>
-
-            <div className="flex items-center gap-2">
-              <div className="relative">
-                <Search className="absolute left-2.5 top-2 h-3.5 w-3.5 text-slate-400" />
-                <Input
-                  value={buscaRanking}
-                  onChange={(e) => setBuscaRanking(e.target.value)}
-                  placeholder="Filtrar talento..."
-                  className="h-8 pl-8 text-xs w-44"
-                />
-              </div>
-              <Button
-                size="sm"
-                className="bg-[#ea580c] hover:bg-[#ea580c]/90 text-white font-bold text-xs"
-                onClick={() => setActiveMode("harmonia")}
-              >
-                Analisar Harmonia ({shortlistTalentos.length})
-                <ArrowRight className="h-3.5 w-3.5" />
-              </Button>
-              <Button
-                size="sm"
-                className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs"
-                onClick={() => setActiveMode("shortlist_final")}
-              >
-                <Award className="h-3.5 w-3.5" />
-                Shortlist Final
-              </Button>
-            </div>
           </div>
 
-          <div className="flex items-center justify-between text-xs text-slate-500">
+          <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
             <span>
               {loadingMatch
                 ? "Calculando pontuação no motor mam-kantechrh..."
                 : `Exibindo ${Math.min(visibleRankingCount, rankingFiltrado.length)} de ${rankingFiltrado.length} talento(s) com ≥ ${minPontos} pts`}
             </span>
-            <span>
-              <strong>{shortlistTalentos.length}</strong> selecionado(s) no Short List
+            <span className="tabular-nums">
+              <strong className="text-slate-900 dark:text-white">{shortlistTalentos.length}</strong> selecionado(s) no Short List
             </span>
           </div>
 
@@ -3281,15 +3267,13 @@ export function ProcessoSeletivoView({
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
-                <tr className="border-b border-slate-200 dark:border-slate-800 text-[11px] uppercase tracking-wider text-slate-400">
-                  <th className="py-2.5 px-2 w-12">Short List</th>
+                <tr className="border-b border-slate-200 dark:border-slate-800 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                  <th className="py-2.5 px-2 w-10 text-center">Sel.</th>
                   <th className="py-2.5 px-2">Talento</th>
                   <th className="py-2.5 px-2">KAN</th>
                   <th className="py-2.5 px-2">Perfis</th>
                   <th className="py-2.5 px-2">Soft Skills</th>
-                  <th className="py-2.5 px-2 text-right">
-                    Pontuação (Mapa de Calor)
-                  </th>
+                  <th className="py-2.5 px-2 text-right">Pontuação</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
@@ -3298,23 +3282,44 @@ export function ProcessoSeletivoView({
                     row.talento.nome
                   );
                   const tier = getHeatTierStyle(row.totalPts);
+                  const pctBar = Math.min(100, Math.round((row.totalPts / 840) * 100));
+                  const dotColor =
+                    row.totalPts >= 600
+                      ? "bg-emerald-500"
+                      : row.totalPts >= 450
+                      ? "bg-sky-500"
+                      : row.totalPts >= 300
+                      ? "bg-amber-500"
+                      : "bg-slate-400";
+                  const barColor =
+                    row.totalPts >= 600
+                      ? "bg-emerald-500"
+                      : row.totalPts >= 450
+                      ? "bg-sky-500"
+                      : row.totalPts >= 300
+                      ? "bg-amber-500"
+                      : "bg-slate-400";
                   return (
                     <tr
                       key={row.talento.id}
-                      className={`transition-colors ${
+                      onClick={() => handleToggleShortlist(row.talento.nome)}
+                      className={`transition-colors cursor-pointer ${
                         inSL
-                          ? "bg-orange-50/70 dark:bg-orange-950/20"
-                          : "hover:bg-slate-50/80 dark:hover:bg-slate-900/40"
+                          ? "bg-slate-50/90 dark:bg-slate-900/60"
+                          : "hover:bg-slate-50/60 dark:hover:bg-slate-900/30"
                       }`}
                     >
-                      <td className="py-2.5 px-2">
+                      <td
+                        className="py-2.5 px-2 text-center"
+                        onClick={(e) => e.stopPropagation()}
+                      >
                         <input
                           type="checkbox"
                           checked={inSL}
                           onChange={() =>
                             handleToggleShortlist(row.talento.nome)
                           }
-                          className="h-4 w-4 accent-[#ea580c] cursor-pointer rounded"
+                          className="h-4 w-4 accent-[#0B0F19] dark:accent-white cursor-pointer rounded"
                           aria-label={`Adicionar ${row.talento.nome} ao Short List`}
                         />
                       </td>
@@ -3327,22 +3332,27 @@ export function ProcessoSeletivoView({
                             <div className="text-[11px] text-slate-500">
                               {row.talento.cargo || row.talento.profissao}
                               {row.talento.departamento
-                                ? ` • ${row.talento.departamento}`
+                                ? ` · ${row.talento.departamento}`
                                 : ""}
                             </div>
                           </div>
                           <button
                             type="button"
-                            onClick={() => onInspectTalento(row.talento)}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onInspectTalento(row.talento);
+                            }}
                             title="Abrir Diagnóstico Individual"
-                            className="rounded-md p-1 text-slate-400 hover:text-[#18345B] hover:bg-slate-100 dark:hover:bg-slate-800 transition"
+                            className="rounded-md p-1 text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
                           >
                             <Eye className="h-3.5 w-3.5" />
                           </button>
                         </div>
                       </td>
                       <td className="py-2.5 px-2">
-                        <Badge variant="purple">{row.talento.kan_nome}</Badge>
+                        <span className="inline-flex items-center rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-2 py-0.5 text-[11px] font-semibold text-slate-700 dark:text-slate-300">
+                          {row.talento.kan_nome}
+                        </span>
                       </td>
                       <td className="py-2.5 px-2 text-slate-600 dark:text-slate-300">
                         <div>{row.talento.perfis_lista.slice(0, 3).join(", ")}</div>
@@ -3350,19 +3360,27 @@ export function ProcessoSeletivoView({
                           {row.perfilStatus}
                         </div>
                       </td>
-                      <td className="py-2.5 px-2 font-semibold text-slate-700 dark:text-slate-300">
+                      <td className="py-2.5 px-2 font-medium text-slate-700 dark:text-slate-300">
                         {row.softStatus}
                       </td>
                       <td className="py-2.5 px-2 text-right">
-                        <span
-                          className="inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-extrabold"
-                          style={{
-                            backgroundColor: tier.bg,
-                            color: tier.text,
-                          }}
-                        >
-                          {row.totalPts} pts • {tier.label}
-                        </span>
+                        <div className="inline-flex flex-col items-end gap-1 min-w-[116px]">
+                          <div className="flex items-center gap-2">
+                            <span className="text-xs font-extrabold text-slate-900 dark:text-white tabular-nums">
+                              {row.totalPts} pts
+                            </span>
+                            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                              <span className={`h-1.5 w-1.5 rounded-full ${dotColor}`} />
+                              {tier.label}
+                            </span>
+                          </div>
+                          <div className="w-24 h-1 rounded-full bg-slate-200/80 dark:bg-slate-800 overflow-hidden">
+                            <div
+                              className={`h-full rounded-full ${barColor}`}
+                              style={{ width: `${pctBar}%` }}
+                            />
+                          </div>
+                        </div>
                       </td>
                     </tr>
                   );
@@ -3373,7 +3391,7 @@ export function ProcessoSeletivoView({
                       colSpan={6}
                       className="py-8 text-center text-slate-400 text-xs"
                     >
-                      Nenhum talento atingiu o corte de ≥ {minPontos} pts. Reduza o Fine-Tune para visualizar mais talentos.
+                      Nenhum talento atingiu o corte de ≥ {minPontos} pts. Reduza o corte para visualizar mais talentos.
                     </td>
                   </tr>
                 )}
@@ -3399,6 +3417,32 @@ export function ProcessoSeletivoView({
               </Button>
             </div>
           )}
+
+          {/* Barra de Ação Flutuante ao selecionar 1+ talentos */}
+          {shortlistTalentos.length > 0 && (
+            <div className="sticky bottom-4 z-30 flex justify-center pt-2 pointer-events-none">
+              <div className="pointer-events-auto flex items-center gap-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md px-4 py-2.5 shadow-lg">
+                <div className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
+                  <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[#0B0F19] dark:bg-white text-white dark:text-slate-950 px-1.5 text-[11px] font-bold tabular-nums">
+                    {shortlistTalentos.length}
+                  </span>
+                  <span className="font-semibold text-slate-900 dark:text-white">
+                    {shortlistTalentos.length === 1
+                      ? "talento selecionado"
+                      : "talentos selecionados"}
+                  </span>
+                </div>
+                <Button
+                  size="sm"
+                  className="h-8 bg-[#0B0F19] hover:bg-slate-800 dark:bg-white dark:hover:bg-slate-200 text-white dark:text-slate-950 font-semibold text-xs cursor-pointer"
+                  onClick={() => setActiveMode("harmonia")}
+                >
+                  Avançar para Harmonia
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </Button>
+              </div>
+            </div>
+          )}
         </Card>
       )}
 
@@ -3407,24 +3451,24 @@ export function ProcessoSeletivoView({
       ==================================================================== */}
       {activeMode === "harmonia" && (
         <div className="space-y-4">
-          {/* Seletor de Alvo da Harmonia: Equipe vs Departamento */}
-          <Card className="p-4 border-[#ea580c]/40">
+          {/* Seletor de Alvo da Harmonia: Equipe vs Departamento (com integrantes recolhíveis) */}
+          <Card className="p-3.5 border-slate-200/90 dark:border-slate-800">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-2.5">
-                <span className="text-xs font-extrabold uppercase tracking-wider text-[#ea580c]">
-                  Alvo da Harmonia:
+                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  Alvo:
                 </span>
-                <div className="inline-flex rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-100/80 dark:bg-slate-900 p-0.5">
+                <div className="inline-flex rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-100/80 dark:bg-slate-900 p-0.5">
                   <button
                     type="button"
                     onClick={() => {
                       setHarmoniaTargetMode("equipe");
                       setActiveHarmoniaIdx(0);
                     }}
-                    className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition cursor-pointer ${
+                    className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold transition cursor-pointer ${
                       harmoniaTargetMode === "equipe"
-                        ? "bg-[#18345B] text-white shadow-xs"
-                        : "text-slate-500"
+                        ? "bg-[#0B0F19] text-white dark:bg-white dark:text-slate-950 shadow-xs"
+                        : "text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
                     }`}
                   >
                     <UsersRound className="h-3.5 w-3.5" />
@@ -3436,10 +3480,10 @@ export function ProcessoSeletivoView({
                       setHarmoniaTargetMode("departamento");
                       setActiveHarmoniaIdx(0);
                     }}
-                    className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition cursor-pointer ${
+                    className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold transition cursor-pointer ${
                       harmoniaTargetMode === "departamento"
-                        ? "bg-[#18345B] text-white shadow-xs"
-                        : "text-slate-500"
+                        ? "bg-[#0B0F19] text-white dark:bg-white dark:text-slate-950 shadow-xs"
+                        : "text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
                     }`}
                   >
                     <Building2 className="h-3.5 w-3.5" />
@@ -3454,7 +3498,7 @@ export function ProcessoSeletivoView({
                       setSelectedEquipeNome(e.target.value);
                       setActiveHarmoniaIdx(0);
                     }}
-                    className="h-9 rounded-lg border border-slate-200 dark:border-slate-800 bg-card px-3 text-xs font-bold"
+                    className="h-8 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 px-2.5 text-xs font-semibold text-slate-900 dark:text-white"
                   >
                     {equipes.map((eq) => (
                       <option key={eq.id} value={eq.nome}>
@@ -3469,7 +3513,7 @@ export function ProcessoSeletivoView({
                       setSelectedDeptNome(e.target.value);
                       setActiveHarmoniaIdx(0);
                     }}
-                    className="h-9 rounded-lg border border-slate-200 dark:border-slate-800 bg-card px-3 text-xs font-bold"
+                    className="h-8 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 px-2.5 text-xs font-semibold text-slate-900 dark:text-white"
                   >
                     {opcoesDepartamentos.map((dep) => (
                       <option key={dep} value={dep}>
@@ -3480,19 +3524,32 @@ export function ProcessoSeletivoView({
                 )}
               </div>
 
-              <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                <span className="text-slate-500">
-                  Integrantes no mapa ({alvoMembrosAtuais.length}):
-                </span>
+              <button
+                type="button"
+                onClick={() => setShowAlvoMembros((v) => !v)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-2.5 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+              >
+                <UsersRound className="h-3.5 w-3.5 text-slate-500" />
+                {alvoMembrosAtuais.length} integrante(s)
+                {showAlvoMembros ? (
+                  <ChevronUp className="h-3.5 w-3.5 text-slate-400" />
+                ) : (
+                  <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
+                )}
+              </button>
+            </div>
+
+            {showAlvoMembros && (
+              <div className="mt-3 pt-2.5 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center gap-1.5 text-xs">
                 {alvoMembrosAtuais.length === 0 ? (
-                  <span className="text-amber-600 font-semibold">
+                  <span className="text-amber-600 dark:text-amber-400 font-medium">
                     Nenhum colaborador encontrado neste grupo
                   </span>
                 ) : (
-                  alvoMembrosAtuais.slice(0, 8).map((m) => (
+                  alvoMembrosAtuais.map((m) => (
                     <span
                       key={m.talento.id}
-                      className="rounded-full border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 px-2.5 py-0.5 text-[11px] font-semibold"
+                      className="rounded-md border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 px-2 py-0.5 text-[11px] font-medium text-slate-700 dark:text-slate-200"
                     >
                       {m.isLider ? "👑 " : ""}
                       {m.talento.nome.split(" ")[0]}{" "}
@@ -3502,42 +3559,37 @@ export function ProcessoSeletivoView({
                     </span>
                   ))
                 )}
-                {alvoMembrosAtuais.length > 8 && (
-                  <span className="text-[11px] text-slate-400">
-                    +{alvoMembrosAtuais.length - 8}
-                  </span>
-                )}
               </div>
-            </div>
+            )}
           </Card>
 
           {shortlistOrdenada.length === 0 ? (
-            <Card className="p-10 text-center space-y-3">
+            <Card className="p-10 text-center space-y-3 border-slate-200/90 dark:border-slate-800">
               <div className="text-sm font-bold text-slate-800 dark:text-slate-200">
                 Seu Short List está vazio
               </div>
               <p className="text-xs text-slate-500 max-w-md mx-auto">
-                Volte ao modo <strong>1. Seleção por Ranking</strong> e marque os talentos desejados na tabela para analisá-los 1 a 1 sobre o Plano de Tesla.
+                Volte à etapa <strong>1. Ranking</strong> e marque os talentos desejados na tabela para analisá-los 1 a 1 sobre o Plano de Tesla.
               </p>
               <Button
                 size="sm"
-                className="bg-[#18345B] text-white"
+                className="bg-[#0B0F19] hover:bg-slate-800 dark:bg-white dark:text-slate-950 text-white"
                 onClick={() => setActiveMode("ranking")}
               >
-                Ir para Seleção por Ranking
+                Ir para Ranking
               </Button>
             </Card>
           ) : (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
               {/* Coluna Esquerda: Short List Ranqueado por Harmonia (1 a 1) */}
-              <Card className="lg:col-span-5 p-4 space-y-3 h-fit">
+              <Card className="lg:col-span-5 p-4 space-y-3 h-fit border-slate-200/90 dark:border-slate-800">
                 <div className="flex items-center justify-between border-b border-slate-200/80 dark:border-slate-800 pb-2.5">
                   <div>
-                    <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
+                    <h3 className="text-sm font-bold text-slate-900 dark:text-white">
                       Short List — {alvoNomeExibicao}
                     </h3>
                     <p className="text-[11px] text-slate-500">
-                      Clique ou navegue 1 a 1 para plotar os triângulos
+                      Selecione um candidato para plotar os triângulos
                     </p>
                   </div>
                   <div className="flex items-center gap-1">
@@ -3555,7 +3607,7 @@ export function ProcessoSeletivoView({
                     >
                       <ChevronLeft className="h-4 w-4" />
                     </Button>
-                    <span className="text-xs font-mono px-1.5">
+                    <span className="text-xs font-mono px-1.5 text-slate-600 dark:text-slate-300">
                       {safeHarmoniaIdx + 1}/{shortlistOrdenada.length}
                     </span>
                     <Button
@@ -3575,7 +3627,7 @@ export function ProcessoSeletivoView({
 
                 {loadingHarmonia && (
                   <div className="flex items-center gap-2 text-xs text-slate-500 py-2">
-                    <Loader2 className="h-3.5 w-3.5 animate-spin text-[#ea580c]" />
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-slate-600 dark:text-slate-300" />
                     Calculando geometria de harmonia no motor mam-kantechrh...
                   </div>
                 )}
@@ -3586,6 +3638,9 @@ export function ProcessoSeletivoView({
                       candAtualItem?.talento.id === item.talento.id;
                     const isBest = item.talento.id === melhorHarmoniaId;
                     const h = item.harmonia;
+                    const classificacaoDuplicaRepulsao =
+                      h.temSobreposicaoTotal &&
+                      /repuls/i.test(h.classificacao || "");
                     return (
                       <button
                         key={item.talento.id}
@@ -3593,49 +3648,43 @@ export function ProcessoSeletivoView({
                         onClick={() => setActiveHarmoniaIdx(idx)}
                         className={`w-full rounded-xl border p-3 text-left transition cursor-pointer flex items-center justify-between gap-2 ${
                           isSelected
-                            ? "border-[#ea580c] bg-orange-50/70 dark:bg-orange-950/25 ring-1 ring-[#ea580c]"
-                            : "border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-900/50"
+                            ? "border-[#0B0F19] dark:border-slate-300 bg-slate-50/90 dark:bg-slate-900/70 ring-1 ring-[#0B0F19]/20 dark:ring-slate-300/30"
+                            : "border-slate-200 dark:border-slate-800 hover:bg-slate-50/70 dark:hover:bg-slate-900/40"
                         }`}
                       >
                         <div className="min-w-0">
                           <div className="flex items-center gap-1.5 flex-wrap">
-                            <span className="text-xs font-extrabold truncate text-slate-900 dark:text-white">
+                            <span className="text-xs font-bold truncate text-slate-900 dark:text-white">
                               {idx + 1}º {item.talento.nome}
                             </span>
                             {isBest && (
-                              <span className="rounded-full bg-emerald-600 text-white px-2 py-0.5 text-[10px] font-extrabold">
-                                ★ Mais Harmoniza
+                              <span className="rounded-full border border-emerald-200 dark:border-emerald-800/70 bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 px-2 py-0.5 text-[10px] font-semibold">
+                                Melhor encaixe
                               </span>
                             )}
                             {h.temSobreposicaoTotal && (
-                              <span className="rounded-full bg-red-600 text-white px-2 py-0.5 text-[10px] font-extrabold">
-                                ⚠ Alerta Repulsão
+                              <span className="rounded-full border border-red-200 dark:border-red-800/70 bg-red-50 dark:bg-red-950/50 text-red-700 dark:text-red-300 px-2 py-0.5 text-[10px] font-semibold">
+                                ⚠ Repulsão
                               </span>
                             )}
                           </div>
                           <div className="text-[11px] text-slate-500 mt-0.5">
                             KAN {item.talento.kan_nome}
                             {item.rankingPts > 0
-                              ? ` • Ranking: ${item.rankingPts} pts`
+                              ? ` · Ranking: ${item.rankingPts} pts`
                               : ""}
                           </div>
                         </div>
 
                         <div className="text-right shrink-0">
-                          <div
-                            className={`text-base font-extrabold ${
-                              h.temSobreposicaoMesmoKan
-                                ? "text-red-600"
-                                : isBest
-                                ? "text-emerald-600"
-                                : "text-[#ea580c]"
-                            }`}
-                          >
+                          <div className="text-sm font-extrabold text-slate-900 dark:text-white tabular-nums">
                             {h.totalPts} pts
                           </div>
-                          <div className="text-[10px] text-slate-500">
-                            {h.classificacao}
-                          </div>
+                          {!classificacaoDuplicaRepulsao && h.classificacao && (
+                            <div className="text-[10px] text-slate-500">
+                              {h.classificacao}
+                            </div>
+                          )}
                         </div>
                       </button>
                     );
@@ -3645,36 +3694,45 @@ export function ProcessoSeletivoView({
 
               {/* Coluna Direita: Plano de Tesla + Alertas + 5 Critérios Oficiais */}
               {candAtualItem && (
-                <Card className="lg:col-span-7 p-4 sm:p-5 space-y-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
+                <Card className="lg:col-span-7 p-4 sm:p-5 space-y-4 border-slate-200/90 dark:border-slate-800">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
                     <div>
                       <div className="flex items-center gap-2 flex-wrap">
-                        <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
-                          Plano de Tesla: ★ {candAtualItem.talento.nome} +{" "}
+                        <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                          Plano de Tesla: {candAtualItem.talento.nome} +{" "}
                           {harmoniaTargetMode === "departamento"
                             ? "Depto."
                             : "Equipe"}{" "}
                           {alvoNomeExibicao}
                         </h3>
                         {candAtualItem.talento.id === melhorHarmoniaId && (
-                          <Badge variant="success">Melhor Encaixe</Badge>
+                          <span className="rounded-full border border-emerald-200 dark:border-emerald-800/70 bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 px-2 py-0.5 text-[10px] font-semibold">
+                            Melhor Encaixe
+                          </span>
                         )}
                       </div>
-                      <p className="text-xs text-slate-500 mt-0.5">
-                        Triângulo laranja = candidato • Demais triângulos ={" "}
-                        {alvoMembrosAtuais.length} integrante(s) • Ponto escuro =
-                        vértice KAN
+                      <p className="text-[11px] text-slate-500 mt-0.5">
+                        Triângulo destaque = candidato · {alvoMembrosAtuais.length} integrante(s) no mapa
                       </p>
                     </div>
-                    <span
-                      className={`rounded-xl px-3 py-1.5 text-sm font-extrabold text-white ${
-                        candAtualItem.harmonia.temSobreposicaoMesmoKan
-                          ? "bg-red-600"
-                          : "bg-[#ea580c]"
-                      }`}
-                    >
-                      {candAtualItem.harmonia.totalPts} pts Harmonia
-                    </span>
+                    <div className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-3 py-1.5 text-xs font-bold text-slate-900 dark:text-white shrink-0">
+                      <span className="text-slate-500 dark:text-slate-400 font-medium">Harmonia:</span>
+                      <span className="tabular-nums">{candAtualItem.harmonia.totalPts} pts</span>
+                      {(candAtualItem.harmonia.temSobreposicaoTotal ||
+                        candAtualItem.harmonia.alertas.length > 0) && (
+                        <span
+                          title={
+                            candAtualItem.harmonia.alertas
+                              .map((a) => a.texto)
+                              .join(" | ") ||
+                            "Alerta de repulsão (sobreposição de vértices)"
+                          }
+                          className="inline-flex items-center text-red-600 dark:text-red-400 cursor-help"
+                        >
+                          <AlertTriangle className="h-3.5 w-3.5" />
+                        </span>
+                      )}
+                    </div>
                   </div>
 
                   {/* Plotagem Oficial sobre o Plano de Tesla (plano_kan_fundo.jpg + esfera preta exclusiva no KAN) */}
@@ -3686,20 +3744,20 @@ export function ProcessoSeletivoView({
                       {candAtualItem.harmonia.alertas.map((al, i) => (
                         <div
                           key={i}
-                          className={`rounded-xl border px-3.5 py-2.5 text-xs font-semibold flex items-start gap-2.5 ${
+                          className={`rounded-xl border px-3.5 py-2.5 text-xs flex items-start gap-2.5 ${
                             al.severidade === "critico"
-                              ? "border-red-500/50 bg-red-500/10 text-red-700 dark:text-red-300"
-                              : "border-amber-500/50 bg-amber-500/10 text-amber-800 dark:text-amber-300"
+                              ? "border-red-200 dark:border-red-900/60 bg-red-50/80 dark:bg-red-950/30 text-red-800 dark:text-red-300"
+                              : "border-amber-200 dark:border-amber-900/60 bg-amber-50/80 dark:bg-amber-950/30 text-amber-800 dark:text-amber-300"
                           }`}
                         >
                           <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
                           <div>
-                            <div className="font-extrabold uppercase tracking-wider text-[10px]">
+                            <div className="font-bold uppercase tracking-wider text-[10px]">
                               {al.severidade === "critico"
-                                ? "Alerta Máximo de Repulsão (Sobreposição Total + Mesmo KAN)"
+                                ? "Alerta de Repulsão (Sobreposição Total + Mesmo KAN)"
                                 : "Alerta de Repulsão (Sobreposição Total de Vértices)"}
                             </div>
-                            <div className="mt-0.5">{al.texto}</div>
+                            <div className="mt-0.5 opacity-90">{al.texto}</div>
                           </div>
                         </div>
                       ))}
@@ -3710,26 +3768,25 @@ export function ProcessoSeletivoView({
                   <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
                     {candAtualItem.harmonia.criterios.map((c) => {
                       const ptsVal = c.pts ?? 0;
+                      const dotCls =
+                        ptsVal >= 100
+                          ? "bg-emerald-500"
+                          : ptsVal === 0
+                          ? "bg-red-500"
+                          : "bg-amber-500";
                       return (
                         <div
                           key={c.titulo}
-                          className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50 p-2.5 text-center"
+                          className="rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/40 p-2.5 text-center"
                         >
                           <div
-                            className="text-[10px] font-bold uppercase text-slate-500 truncate"
+                            className="text-[10px] font-semibold uppercase text-slate-500 truncate"
                             title={c.titulo}
                           >
                             {c.titulo}
                           </div>
-                          <div
-                            className={`text-base font-extrabold mt-0.5 ${
-                              ptsVal >= 150
-                                ? "text-emerald-600"
-                                : ptsVal === 0
-                                ? "text-red-500"
-                                : "text-[#ea580c]"
-                            }`}
-                          >
+                          <div className="inline-flex items-center justify-center gap-1.5 text-sm font-extrabold text-slate-900 dark:text-white mt-0.5 tabular-nums">
+                            <span className={`h-1.5 w-1.5 rounded-full ${dotCls}`} />
                             {c.nota}
                           </div>
                           <div className="text-[10px] text-slate-500 leading-tight mt-0.5">
@@ -3747,7 +3804,7 @@ export function ProcessoSeletivoView({
                       onChange={(e) => setObsAnalista(e.target.value)}
                       rows={2}
                       placeholder="Observações do recrutador / gestor sobre o encaixe comportamental..."
-                      className="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-card p-2.5 text-xs"
+                      className="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 p-2.5 text-xs"
                     />
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <Button
@@ -3766,7 +3823,7 @@ export function ProcessoSeletivoView({
                           onClick={handleSelecionarEAlocarCandidato}
                           disabled={isAllocatingCandidato}
                         >
-                          <UserCheck className="h-3.5 w-3.5 text-emerald-600" />
+                          <UserCheck className="h-3.5 w-3.5 text-slate-600 dark:text-slate-300" />
                           {isAllocatingCandidato
                             ? "Alocando..."
                             : harmoniaTargetMode === "departamento"
@@ -3775,7 +3832,7 @@ export function ProcessoSeletivoView({
                         </Button>
                         <Button
                           size="sm"
-                          className="bg-[#18345B] hover:bg-[#18345B]/90 text-white font-bold"
+                          className="bg-[#0B0F19] hover:bg-slate-800 dark:bg-white dark:hover:bg-slate-200 text-white dark:text-slate-950 font-semibold"
                           onClick={handleConfirmarSalvarHarmonia}
                           disabled={isSavingHarmonia}
                         >
@@ -3783,14 +3840,6 @@ export function ProcessoSeletivoView({
                           {isSavingHarmonia
                             ? "Salvando..."
                             : "Confirmar e Salvar Análise"}
-                        </Button>
-                        <Button
-                          size="sm"
-                          className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
-                          onClick={() => setActiveMode("shortlist_final")}
-                        >
-                          <Award className="h-3.5 w-3.5" />
-                          Shortlist Final
                         </Button>
                       </div>
                     </div>
@@ -3813,9 +3862,9 @@ export function ProcessoSeletivoView({
                             className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-2.5 flex items-start justify-between gap-2 text-xs"
                           >
                             <div>
-                              <div className="font-bold">
-                                {h.candidato} • {h.equipe} •{" "}
-                                <span className="text-[#ea580c]">
+                              <div className="font-bold text-slate-900 dark:text-white">
+                                {h.candidato} · {h.equipe} ·{" "}
+                                <span className="text-slate-700 dark:text-slate-200">
                                   {h.harmonia_score} pts ({h.classificacao})
                                 </span>
                               </div>
@@ -3827,7 +3876,7 @@ export function ProcessoSeletivoView({
                             <button
                               type="button"
                               onClick={() => handleExcluirAnaliseHarmonia(h.id)}
-                              className="text-slate-400 hover:text-red-600 p-1"
+                              className="text-slate-400 hover:text-red-600 p-1 cursor-pointer"
                               title="Remover do histórico"
                             >
                               <Trash2 className="h-3.5 w-3.5" />
@@ -3849,46 +3898,44 @@ export function ProcessoSeletivoView({
       ==================================================================== */}
       {activeMode === "shortlist_final" && (
         <div className="space-y-4">
-          {/* Barra Superior: Contexto de Equipe/Departamento Associado e Destaques */}
-          <Card className="p-4 sm:p-5 space-y-4 border-emerald-500/40">
+          {/* Barra Superior: Contexto de Equipe/Departamento Associado e Destaques Inteligentes */}
+          <Card className="p-4 sm:p-5 space-y-4 border-slate-200/90 dark:border-slate-800">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <div className="flex items-center gap-2 flex-wrap">
-                  <Badge variant="success">Shortlist Final Consolidado</Badge>
-                  {shortlistTalentos.length > 0 ? (
-                    <Badge variant="orange">
-                      {shortlistTalentos.length} candidato(s) no Short List
-                    </Badge>
-                  ) : (
-                    <Badge variant="secondary">
-                      Top {shortlistFinalOrdenada.length} do Ranking Geral
-                    </Badge>
-                  )}
+                  <span className="inline-flex items-center rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                    Shortlist Final
+                  </span>
+                  <span className="text-[11px] text-slate-500">
+                    {shortlistTalentos.length > 0
+                      ? `${shortlistTalentos.length} candidato(s) selecionados`
+                      : `Top ${shortlistFinalOrdenada.length} do Ranking Geral`}
+                  </span>
                 </div>
                 <h2 className="text-base font-extrabold text-slate-900 dark:text-white mt-1">
-                  Ranking Final de Decisão — {vagaAtiva.nome_vaga}
+                  Ranking Final de Decisão
                 </h2>
                 <p className="text-xs text-slate-500">
                   {temGrupoAssociado
-                    ? `Consolidando os candidatos que mais pontuaram no Ranking da Vaga e na Harmonia com ${
+                    ? `Consolidando Ranking da Vaga + Harmonia com ${
                         harmoniaTargetMode === "departamento"
                           ? `o Departamento "${alvoNomeExibicao}"`
                           : `a Equipe "${alvoNomeExibicao}"`
                       } (${alvoMembrosAtuais.length} integrante(s)).`
-                    : "Exibindo os candidatos que mais pontuaram no Ranking da Vaga (nenhuma equipe ou departamento com integrantes associado no momento)."}
+                    : "Exibindo os candidatos com maior pontuação no Ranking da Vaga."}
                 </p>
               </div>
 
               {/* Seletor rápido de Equipe / Departamento para compor a Harmonia do Shortlist Final */}
               <div className="flex flex-wrap items-center gap-2">
-                <div className="inline-flex rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-100/80 dark:bg-slate-900 p-0.5">
+                <div className="inline-flex rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-100/80 dark:bg-slate-900 p-0.5">
                   <button
                     type="button"
                     onClick={() => setHarmoniaTargetMode("equipe")}
-                    className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-bold transition cursor-pointer ${
+                    className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-semibold transition cursor-pointer ${
                       harmoniaTargetMode === "equipe"
-                        ? "bg-[#18345B] text-white"
-                        : "text-slate-500"
+                        ? "bg-[#0B0F19] text-white dark:bg-white dark:text-slate-950"
+                        : "text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
                     }`}
                   >
                     <UsersRound className="h-3.5 w-3.5" />
@@ -3897,10 +3944,10 @@ export function ProcessoSeletivoView({
                   <button
                     type="button"
                     onClick={() => setHarmoniaTargetMode("departamento")}
-                    className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-bold transition cursor-pointer ${
+                    className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-semibold transition cursor-pointer ${
                       harmoniaTargetMode === "departamento"
-                        ? "bg-[#18345B] text-white"
-                        : "text-slate-500"
+                        ? "bg-[#0B0F19] text-white dark:bg-white dark:text-slate-950"
+                        : "text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
                     }`}
                   >
                     <Building2 className="h-3.5 w-3.5" />
@@ -3912,7 +3959,7 @@ export function ProcessoSeletivoView({
                   <select
                     value={selectedEquipeNome}
                     onChange={(e) => setSelectedEquipeNome(e.target.value)}
-                    className="h-8 rounded-lg border border-slate-200 dark:border-slate-800 bg-card px-2.5 text-xs font-bold"
+                    className="h-8 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 px-2.5 text-xs font-semibold text-slate-900 dark:text-white"
                   >
                     {equipes.map((eq) => (
                       <option key={eq.id} value={eq.nome}>
@@ -3924,7 +3971,7 @@ export function ProcessoSeletivoView({
                   <select
                     value={selectedDeptNome}
                     onChange={(e) => setSelectedDeptNome(e.target.value)}
-                    className="h-8 rounded-lg border border-slate-200 dark:border-slate-800 bg-card px-2.5 text-xs font-bold"
+                    className="h-8 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 px-2.5 text-xs font-semibold text-slate-900 dark:text-white"
                   >
                     {opcoesDepartamentos.map((dep) => (
                       <option key={dep} value={dep}>
@@ -3936,76 +3983,106 @@ export function ProcessoSeletivoView({
               </div>
             </div>
 
-            {/* Cards de Destaque: 1º Consolidado, Maior Ranking e Maior Harmonia */}
-            {shortlistFinalOrdenada.length > 0 && (
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-slate-200/80 dark:border-slate-800">
-                <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-3">
-                  <div className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
-                    🏆 1º Colocado no Shortlist Final
+            {/* Cards de Resumo Inteligentes: se o mesmo candidato lidera os 3 critérios, exibe 1 único card executivo */}
+            {shortlistFinalOrdenada.length > 0 && (() => {
+              const lider = shortlistFinalOrdenada[0];
+              const topRankItem = shortlistFinalOrdenada.find(
+                (i) => i.talento.id === melhorRankingFinalId
+              );
+              const topHarmItem = shortlistFinalOrdenada.find(
+                (i) => i.talento.id === melhorHarmoniaFinalId
+              );
+              const mesmoLiderNosTres =
+                lider.talento.id === melhorRankingFinalId &&
+                (!temGrupoAssociado || lider.talento.id === melhorHarmoniaFinalId);
+
+              if (mesmoLiderNosTres) {
+                return (
+                  <div className="pt-3 border-t border-slate-200/80 dark:border-slate-800">
+                    <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="inline-flex items-center rounded-full border border-emerald-200 dark:border-emerald-800/70 bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider">
+                            Líder Absoluto
+                          </span>
+                          <span className="text-[11px] text-slate-500">
+                            1º Consolidado · Maior Ranking{temGrupoAssociado ? " · Maior Harmonia" : ""}
+                          </span>
+                        </div>
+                        <div className="text-sm font-extrabold text-slate-900 dark:text-white mt-1">
+                          {lider.talento.nome}
+                        </div>
+                      </div>
+                      <div className="text-right">
+                        <div className="text-base font-extrabold text-slate-900 dark:text-white tabular-nums">
+                          {lider.totalCombinadoPts.toLocaleString("pt-BR")} pts
+                        </div>
+                        <div className="text-[11px] text-slate-500 tabular-nums">
+                          {lider.rankingPts} Ranking
+                          {temGrupoAssociado ? ` + ${lider.harmoniaPts} Harmonia` : ""}
+                        </div>
+                      </div>
+                    </div>
                   </div>
-                  <div className="text-sm font-extrabold text-slate-900 dark:text-white mt-0.5">
-                    {shortlistFinalOrdenada[0].talento.nome}
+                );
+              }
+
+              return (
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-3 border-t border-slate-200/80 dark:border-slate-800">
+                  <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40 p-3">
+                    <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
+                      1º Consolidado
+                    </div>
+                    <div className="text-sm font-extrabold text-slate-900 dark:text-white mt-0.5 truncate">
+                      {lider.talento.nome}
+                    </div>
+                    <div className="text-xs text-slate-600 dark:text-slate-300 font-semibold mt-0.5 tabular-nums">
+                      {lider.totalCombinadoPts.toLocaleString("pt-BR")} pts
+                      {temGrupoAssociado
+                        ? ` (${lider.rankingPts} Rank + ${lider.harmoniaPts} Harm.)`
+                        : ""}
+                    </div>
                   </div>
-                  <div className="text-xs text-emerald-700 dark:text-emerald-300 font-bold mt-0.5">
-                    {shortlistFinalOrdenada[0].totalCombinadoPts} pts totais
-                    {temGrupoAssociado
-                      ? ` (${shortlistFinalOrdenada[0].rankingPts} Ranking + ${shortlistFinalOrdenada[0].harmoniaPts} Harmonia)`
-                      : ""}
+
+                  <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40 p-3">
+                    <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                      Maior Ranking
+                    </div>
+                    <div className="text-sm font-extrabold text-slate-900 dark:text-white mt-0.5 truncate">
+                      {topRankItem?.talento.nome || "—"}
+                    </div>
+                    <div className="text-xs text-slate-600 dark:text-slate-300 font-semibold mt-0.5 tabular-nums">
+                      {topRankItem
+                        ? `${topRankItem.rankingPts} pts · ${topRankItem.tierLabel}`
+                        : "—"}
+                    </div>
+                  </div>
+
+                  <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40 p-3">
+                    <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                      Maior Harmonia ({alvoNomeExibicao})
+                    </div>
+                    <div className="text-sm font-extrabold text-slate-900 dark:text-white mt-0.5 truncate">
+                      {temGrupoAssociado
+                        ? topHarmItem?.talento.nome || "Calculando..."
+                        : "Sem grupo associado"}
+                    </div>
+                    <div className="text-xs text-slate-600 dark:text-slate-300 font-semibold mt-0.5 tabular-nums">
+                      {temGrupoAssociado && topHarmItem
+                        ? `${topHarmItem.harmoniaPts} pts`
+                        : "—"}
+                    </div>
                   </div>
                 </div>
-
-                {(() => {
-                  const topRankItem = shortlistFinalOrdenada.find(
-                    (i) => i.talento.id === melhorRankingFinalId
-                  );
-                  return (
-                    <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40 p-3">
-                      <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#18345B] dark:text-blue-300">
-                        🎯 Maior Pontuação no Ranking
-                      </div>
-                      <div className="text-sm font-extrabold text-slate-900 dark:text-white mt-0.5">
-                        {topRankItem?.talento.nome || "—"}
-                      </div>
-                      <div className="text-xs text-slate-600 dark:text-slate-300 font-bold mt-0.5">
-                        {topRankItem
-                          ? `${topRankItem.rankingPts} pts • ${topRankItem.tierLabel}`
-                          : "—"}
-                      </div>
-                    </div>
-                  );
-                })()}
-
-                {(() => {
-                  const topHarmItem = shortlistFinalOrdenada.find(
-                    (i) => i.talento.id === melhorHarmoniaFinalId
-                  );
-                  return (
-                    <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40 p-3">
-                      <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#ea580c]">
-                        🤝 Maior Harmonia ({alvoNomeExibicao})
-                      </div>
-                      <div className="text-sm font-extrabold text-slate-900 dark:text-white mt-0.5">
-                        {temGrupoAssociado
-                          ? topHarmItem?.talento.nome || "Calculando..."
-                          : "Sem equipe/depto. associado"}
-                      </div>
-                      <div className="text-xs text-slate-600 dark:text-slate-300 font-bold mt-0.5">
-                        {temGrupoAssociado && topHarmItem
-                          ? `${topHarmItem.harmoniaPts} pts • ${topHarmItem.harmonia.classificacao}`
-                          : "—"}
-                      </div>
-                    </div>
-                  );
-                })()}
-              </div>
-            )}
+              );
+            })()}
           </Card>
 
           {/* Tabela do Shortlist Final com Seleção de Candidato e Botão Salvar */}
-          <Card className="p-4 sm:p-5 space-y-4">
+          <Card className="p-4 sm:p-5 space-y-4 border-slate-200/90 dark:border-slate-800">
             {(loadingMatch || (temGrupoAssociado && loadingHarmonia)) && (
               <div className="flex items-center gap-2 text-xs text-slate-500">
-                <Loader2 className="h-3.5 w-3.5 animate-spin text-[#ea580c]" />
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-slate-600 dark:text-slate-300" />
                 Atualizando pontuações de Ranking e Harmonia no motor mam-kantechrh...
               </div>
             )}
@@ -4013,24 +4090,13 @@ export function ProcessoSeletivoView({
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
-                  <tr className="border-b border-slate-200 dark:border-slate-800 text-[11px] uppercase tracking-wider text-slate-400">
-                    <th className="py-2.5 px-2 w-12">Pos.</th>
+                  <tr className="border-b border-slate-200 dark:border-slate-800 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                    <th className="py-2.5 px-2 w-10">Pos.</th>
                     <th className="py-2.5 px-2">Candidato</th>
                     <th className="py-2.5 px-2">KAN & Perfis</th>
-                    <th className="py-2.5 px-2 text-right">
-                      Pontuação Ranking
-                    </th>
-                    {temGrupoAssociado && (
-                      <th className="py-2.5 px-2 text-right">
-                        Harmonia ({alvoNomeExibicao})
-                      </th>
-                    )}
-                    <th className="py-2.5 px-2 text-right">
-                      Pontuação Consolidada
-                    </th>
-                    <th className="py-2.5 px-2 text-right">
-                      Selecionar Candidato
-                    </th>
+                    <th className="py-2.5 px-2 text-right">Composição</th>
+                    <th className="py-2.5 px-2 text-right">Total</th>
+                    <th className="py-2.5 px-2 text-right">Decisão</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
@@ -4038,12 +4104,6 @@ export function ProcessoSeletivoView({
                     const isMarked = candidatoEmSelecao === item.talento.nome;
                     const isSavedOfficial =
                       vagaAtiva.candidato_selecionado === item.talento.nome;
-                    const isTopRank =
-                      item.talento.id === melhorRankingFinalId;
-                    const isTopHarm =
-                      temGrupoAssociado &&
-                      item.talento.id === melhorHarmoniaFinalId;
-                    const tier = getHeatTierStyle(item.rankingPts);
 
                     return (
                       <tr
@@ -4051,38 +4111,36 @@ export function ProcessoSeletivoView({
                         onClick={() => setCandidatoEmSelecao(item.talento.nome)}
                         className={`transition-colors cursor-pointer ${
                           isSavedOfficial
-                            ? "bg-emerald-50/90 dark:bg-emerald-950/30"
+                            ? "bg-emerald-50/70 dark:bg-emerald-950/25"
                             : isMarked
-                            ? "bg-orange-50/70 dark:bg-orange-950/20"
-                            : "hover:bg-slate-50/80 dark:hover:bg-slate-900/40"
+                            ? "bg-slate-100/80 dark:bg-slate-800/50"
+                            : "hover:bg-slate-50/70 dark:hover:bg-slate-900/40"
                         }`}
                       >
-                        <td className="py-3 px-2 font-extrabold text-slate-700 dark:text-slate-200">
+                        <td className="py-3 px-2 font-bold text-slate-500 dark:text-slate-400 tabular-nums">
                           {idx + 1}º
                         </td>
                         <td className="py-3 px-2">
                           <div className="flex items-center gap-2">
                             <div>
-                              <div className="font-extrabold text-slate-900 dark:text-white flex items-center gap-1.5 flex-wrap">
+                              <div className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5 flex-wrap">
                                 <span>{item.talento.nome}</span>
                                 {isSavedOfficial && (
-                                  <span className="rounded-full bg-emerald-600 text-white px-2 py-0.5 text-[10px] font-extrabold">
-                                    🏆 Candidato Selecionado
-                                  </span>
-                                )}
-                                {isTopRank && (
-                                  <span className="rounded-full bg-[#18345B] text-white px-2 py-0.5 text-[10px] font-bold">
-                                    ★ Top Ranking
-                                  </span>
-                                )}
-                                {isTopHarm && (
-                                  <span className="rounded-full bg-[#ea580c] text-white px-2 py-0.5 text-[10px] font-bold">
-                                    ★ Top Harmonia
+                                  <span className="rounded-full border border-emerald-200 dark:border-emerald-800/70 bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 px-2 py-0.5 text-[10px] font-semibold">
+                                    Selecionado
                                   </span>
                                 )}
                                 {temGrupoAssociado &&
                                   item.harmonia.temSobreposicaoTotal && (
-                                    <span className="rounded-full bg-red-600 text-white px-2 py-0.5 text-[10px] font-bold">
+                                    <span
+                                      title={
+                                        item.harmonia.alertas
+                                          .map((a) => a.texto)
+                                          .join(" | ") ||
+                                        "Alerta de repulsão de vértices"
+                                      }
+                                      className="rounded-full border border-red-200 dark:border-red-800/70 bg-red-50 dark:bg-red-950/50 text-red-700 dark:text-red-300 px-2 py-0.5 text-[10px] font-semibold"
+                                    >
                                       ⚠ Repulsão
                                     </span>
                                   )}
@@ -4090,7 +4148,7 @@ export function ProcessoSeletivoView({
                               <div className="text-[11px] text-slate-500 mt-0.5">
                                 {item.talento.cargo || item.talento.profissao}
                                 {item.talento.departamento
-                                  ? ` • ${item.talento.departamento}`
+                                  ? ` · ${item.talento.departamento}`
                                   : ""}
                               </div>
                             </div>
@@ -4101,7 +4159,7 @@ export function ProcessoSeletivoView({
                                 onInspectTalento(item.talento);
                               }}
                               title="Abrir Diagnóstico Individual"
-                              className="rounded-md p-1 text-slate-400 hover:text-[#18345B] hover:bg-slate-100 dark:hover:bg-slate-800 transition"
+                              className="rounded-md p-1 text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
                             >
                               <Eye className="h-3.5 w-3.5" />
                             </button>
@@ -4109,46 +4167,23 @@ export function ProcessoSeletivoView({
                         </td>
                         <td className="py-3 px-2">
                           <div className="flex items-center gap-1.5 flex-wrap">
-                            <Badge variant="purple">
+                            <span className="inline-flex items-center rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-2 py-0.5 text-[11px] font-semibold text-slate-700 dark:text-slate-300">
                               {item.talento.kan_nome}
-                            </Badge>
+                            </span>
                             <span className="text-slate-600 dark:text-slate-300">
                               {item.talento.perfis_lista.slice(0, 2).join(", ")}
                             </span>
                           </div>
                         </td>
-                        <td className="py-3 px-2 text-right">
-                          <span
-                            className="inline-flex items-center rounded-md px-2 py-0.5 text-xs font-extrabold"
-                            style={{
-                              backgroundColor: tier.bg,
-                              color: tier.text,
-                            }}
-                          >
-                            {item.rankingPts} pts • {tier.label}
-                          </span>
+                        <td className="py-3 px-2 text-right text-slate-500 dark:text-slate-400 tabular-nums whitespace-nowrap">
+                          <span>{item.rankingPts} Rank</span>
+                          {temGrupoAssociado && (
+                            <span> · +{item.harmoniaPts} Harm.</span>
+                          )}
                         </td>
-                        {temGrupoAssociado && (
-                          <td className="py-3 px-2 text-right">
-                            <div
-                              className={`text-xs font-extrabold ${
-                                item.harmonia.temSobreposicaoMesmoKan
-                                  ? "text-red-600"
-                                  : isTopHarm
-                                  ? "text-emerald-600"
-                                  : "text-[#ea580c]"
-                              }`}
-                            >
-                              {item.harmoniaPts} pts
-                            </div>
-                            <div className="text-[10px] text-slate-500">
-                              {item.harmonia.classificacao}
-                            </div>
-                          </td>
-                        )}
-                        <td className="py-3 px-2 text-right">
-                          <span className="inline-flex items-center rounded-lg bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 px-2.5 py-1 text-xs font-extrabold">
-                            {item.totalCombinadoPts} pts
+                        <td className="py-3 px-2 text-right whitespace-nowrap">
+                          <span className="text-sm font-extrabold text-slate-900 dark:text-white tabular-nums">
+                            {item.totalCombinadoPts.toLocaleString("pt-BR")} pts
                           </span>
                         </td>
                         <td
@@ -4160,10 +4195,10 @@ export function ProcessoSeletivoView({
                             onClick={() =>
                               setCandidatoEmSelecao(item.talento.nome)
                             }
-                            className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-bold transition cursor-pointer ${
+                            className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
                               isMarked
-                                ? "bg-emerald-600 text-white border-emerald-600 shadow-xs"
-                                : "border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:border-emerald-600"
+                                ? "bg-[#0B0F19] text-white border-[#0B0F19] dark:bg-white dark:text-slate-950 dark:border-white shadow-xs"
+                                : "border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-200 hover:border-slate-400 dark:hover:border-slate-500"
                             }`}
                           >
                             <input
@@ -4173,7 +4208,7 @@ export function ProcessoSeletivoView({
                               onChange={() =>
                                 setCandidatoEmSelecao(item.talento.nome)
                               }
-                              className="h-3.5 w-3.5 accent-emerald-600 cursor-pointer"
+                              className="h-3.5 w-3.5 accent-[#0B0F19] dark:accent-white cursor-pointer"
                             />
                             {isMarked ? "Selecionado" : "Selecionar"}
                           </button>
@@ -4186,7 +4221,7 @@ export function ProcessoSeletivoView({
             </div>
 
             {/* Barra de Decisão Final: Salvar Candidato Selecionado e Reabrir Processo */}
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40 p-4">
               <div className="text-xs">
                 <span className="text-slate-500">
                   Candidato marcado para fechamento da vaga:
@@ -4208,7 +4243,7 @@ export function ProcessoSeletivoView({
                     variant="outline"
                     size="sm"
                     onClick={() => void handleReabrirProcesso(vagaAtiva)}
-                    className="border-amber-500/50 text-amber-800 dark:text-amber-300 hover:bg-amber-500/10 font-bold"
+                    className="border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 font-semibold"
                   >
                     <RotateCcw className="h-3.5 w-3.5" />
                     Reabrir Processo
@@ -4220,7 +4255,11 @@ export function ProcessoSeletivoView({
                     !candidatoEmSelecao || isSavingCandidatoSelecionado
                   }
                   onClick={() => void handleSalvarCandidatoSelecionado()}
-                  className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
+                  className={
+                    candidatoEmSelecao
+                      ? "bg-[#0B0F19] hover:bg-slate-800 dark:bg-white dark:hover:bg-slate-200 text-white dark:text-slate-950 font-semibold cursor-pointer"
+                      : "bg-slate-200 dark:bg-slate-800 text-slate-500 dark:text-slate-400 font-semibold"
+                  }
                 >
                   <CheckCircle2 className="h-4 w-4" />
                   {isSavingCandidatoSelecionado
