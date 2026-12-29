@@ -50,30 +50,31 @@ interface ActiveCellInfo {
   color: string;
 }
 
+function getPaceBlueColor(level: KanScaleLevel): string {
+  if (level === "Dominante") return "#1A3478";
+  if (level === "Alto") return "#2F76F6";
+  if (level === "Moderado") return "#8FC2FA";
+  if (level === "Em Desenvolvimento") return "#D8E8FC";
+  return "#EDF4FE";
+}
+
 function getPaceTileClasses(level: KanScaleLevel, isAverage = false): string {
+  const avgRing = isAverage
+    ? " ring-1 ring-[#1A3478]/20 dark:ring-blue-300/25"
+    : "";
   if (level === "Dominante") {
-    return isAverage
-      ? "bg-emerald-600 text-white border-emerald-700/60 dark:bg-emerald-500 dark:text-slate-950 dark:border-emerald-400"
-      : "bg-emerald-500/90 text-white border-emerald-600/30 dark:bg-emerald-500/85 dark:text-slate-950 dark:border-emerald-400/40";
+    return `bg-[#1A3478] text-white border-[#1A3478] dark:bg-[#1E40AF] dark:text-white dark:border-[#3B82F6]/40${avgRing}`;
   }
   if (level === "Alto") {
-    return isAverage
-      ? "bg-sky-600 text-white border-sky-700/50 dark:bg-sky-500 dark:text-slate-950 dark:border-sky-400"
-      : "bg-sky-100 text-sky-800 border-sky-200/90 dark:bg-sky-500/25 dark:text-sky-200 dark:border-sky-500/40";
+    return `bg-[#2F76F6] text-white border-[#2F76F6] dark:bg-[#2563EB] dark:text-white dark:border-[#60A5FA]/30${avgRing}`;
   }
   if (level === "Moderado") {
-    return isAverage
-      ? "bg-amber-500 text-white border-amber-600/50 dark:bg-amber-500 dark:text-slate-950 dark:border-amber-400"
-      : "bg-amber-100/90 text-amber-800 border-amber-200/90 dark:bg-amber-500/20 dark:text-amber-200 dark:border-amber-500/35";
+    return `bg-[#8FC2FA] text-[#172E69] border-[#7BB5F8] dark:bg-[#1D4ED8]/55 dark:text-blue-100 dark:border-[#3B82F6]/40${avgRing}`;
   }
   if (level === "Em Desenvolvimento") {
-    return isAverage
-      ? "bg-slate-500 text-white border-slate-600/40 dark:bg-slate-600 dark:text-white dark:border-slate-500"
-      : "bg-slate-200/75 text-slate-600 border-slate-300/70 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700";
+    return `bg-[#D8E8FC] text-[#1E3A8A] border-[#C5DDFB] dark:bg-[#1E3A8A]/35 dark:text-blue-200 dark:border-[#1E40AF]/50${avgRing}`;
   }
-  return isAverage
-    ? "bg-slate-300 text-slate-700 border-slate-400/40 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700"
-    : "bg-slate-100 text-slate-400 border-slate-200/80 dark:bg-slate-900 dark:text-slate-500 dark:border-slate-800";
+  return `bg-[#EDF4FE] text-[#64748B] border-[#DCEBFC] dark:bg-[#0F1D36] dark:text-slate-400 dark:border-[#1E293B]${avgRing}`;
 }
 
 const PACE_LEGEND_STEPS: {
@@ -85,31 +86,31 @@ const PACE_LEGEND_STEPS: {
     level: "Latente",
     short: "Latente (0)",
     swatchClass:
-      "bg-slate-100 border-slate-200 dark:bg-slate-900 dark:border-slate-700",
+      "bg-[#EDF4FE] border-[#DCEBFC] dark:bg-[#0F1D36] dark:border-[#1E293B]",
   },
   {
     level: "Em Desenvolvimento",
     short: "Em Desenv. (1–19)",
     swatchClass:
-      "bg-slate-200/80 border-slate-300 dark:bg-slate-800 dark:border-slate-600",
+      "bg-[#D8E8FC] border-[#C5DDFB] dark:bg-[#1E3A8A]/40 dark:border-[#1E40AF]/60",
   },
   {
     level: "Moderado",
     short: "Moderado (20–39)",
     swatchClass:
-      "bg-amber-100 border-amber-300 dark:bg-amber-500/25 dark:border-amber-500/40",
+      "bg-[#8FC2FA] border-[#7BB5F8] dark:bg-[#1D4ED8]/60 dark:border-[#3B82F6]/50",
   },
   {
     level: "Alto",
     short: "Alto (40–73)",
     swatchClass:
-      "bg-sky-200 border-sky-300 dark:bg-sky-500/35 dark:border-sky-400/50",
+      "bg-[#2F76F6] border-[#2F76F6] dark:bg-[#2563EB] dark:border-[#60A5FA]/40",
   },
   {
     level: "Dominante",
     short: "Dominante (74–100)",
     swatchClass:
-      "bg-emerald-500 border-emerald-600 dark:bg-emerald-500 dark:border-emerald-400",
+      "bg-[#1A3478] border-[#1A3478] dark:bg-[#1E40AF] dark:border-[#60A5FA]/50",
   },
 ];
 
@@ -269,6 +270,7 @@ export function KanHeatmapMatrix({
                     const isActive =
                       activeCell?.rowKey === eixo && activeCell?.colKey === m.id;
 
+                    const blueColor = getPaceBlueColor(tier.level);
                     const cellPayload: ActiveCellInfo = {
                       rowKey: eixo,
                       colKey: m.id,
@@ -278,7 +280,7 @@ export function KanHeatmapMatrix({
                       pts,
                       index: tier.index,
                       level: tier.level,
-                      color: tier.color,
+                      color: blueColor,
                     };
 
                     return (
@@ -298,32 +300,32 @@ export function KanHeatmapMatrix({
                             )
                           }
                           aria-label={`${m.nome}, ${eixo}: ${tier.level}, índice ${tier.index}`}
-                          className={`flex h-9 w-[54px] sm:w-[66px] items-center justify-center rounded-lg border text-xs font-bold tabular-nums transition-all duration-150 cursor-pointer hover:scale-[1.06] hover:z-10 ${getPaceTileClasses(
+                          className={`flex h-9 w-[54px] sm:w-[66px] items-center justify-center rounded-[7px] border text-xs font-bold tabular-nums transition-all duration-150 cursor-pointer hover:scale-[1.06] hover:z-10 ${getPaceTileClasses(
                             tier.level,
                             false
                           )} ${
                             destacarLacunas && isGap
                               ? "ring-2 ring-amber-400/90"
                               : isActive
-                              ? "ring-2 ring-[#0B0F19] dark:ring-white"
+                              ? "ring-2 ring-[#1A3478] dark:ring-blue-300"
                               : ""
                           } ${dimmed ? "opacity-20" : "opacity-100"}`}
                         >
                           {tier.index}
                         </button>
 
-                        {/* Floating PaceUI-style Tooltip */}
+                        {/* Floating PaceUI-style Tooltip (card claro com swatch azul) */}
                         {isActive && (
-                          <div className="pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 mb-2 z-40 w-max max-w-[210px] rounded-lg border border-slate-700/80 bg-[#0B0F19] px-2.5 py-1.5 text-[11px] text-white shadow-lg">
+                          <div className="pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 mb-2 z-40 w-max max-w-[220px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-[11px] text-slate-900 dark:text-white shadow-lg">
                             <div className="font-bold truncate">{m.nome}</div>
-                            <div className="text-[10px] text-slate-300 mt-0.5 flex items-center gap-1.5">
-                              <span>{eixo}</span>
-                              <span className="opacity-50">·</span>
+                            <div className="text-[11px] text-slate-600 dark:text-slate-300 mt-0.5 flex items-center gap-1.5">
                               <span
-                                className="font-bold"
-                                style={{ color: tier.color }}
-                              >
-                                {tier.level} ({tier.index}/100)
+                                className="inline-block h-2.5 w-2.5 rounded-[3px] shrink-0 border border-black/10"
+                                style={{ backgroundColor: blueColor }}
+                              />
+                              <span>{eixo}</span>
+                              <span className="font-bold text-slate-900 dark:text-white tabular-nums">
+                                {tier.level} · {tier.index}/100
                               </span>
                             </div>
                           </div>
@@ -335,6 +337,7 @@ export function KanHeatmapMatrix({
                   {/* Average Compact Tile */}
                   <div className="relative w-[64px] sm:w-[76px] shrink-0 pl-2 ml-1 border-l border-slate-200/80 dark:border-slate-800 flex justify-center">
                     {(() => {
+                      const avgBlueColor = getPaceBlueColor(avgTier.level);
                       const isActiveAvg =
                         activeCell?.rowKey === eixo &&
                         activeCell?.colKey === "__avg__";
@@ -346,7 +349,7 @@ export function KanHeatmapMatrix({
                         pts: avg,
                         index: avgTier.index,
                         level: avgTier.level,
-                        color: avgTier.color,
+                        color: avgBlueColor,
                       };
                       return (
                         <>
@@ -363,14 +366,14 @@ export function KanHeatmapMatrix({
                               )
                             }
                             aria-label={`${groupLabel}, ${eixo}: ${avgTier.level}, índice ${avgTier.index}`}
-                            className={`flex h-9 w-[56px] sm:w-[66px] items-center justify-center rounded-lg border text-xs font-extrabold tabular-nums shadow-2xs transition-all duration-150 cursor-pointer hover:scale-[1.06] hover:z-10 ${getPaceTileClasses(
+                            className={`flex h-9 w-[56px] sm:w-[66px] items-center justify-center rounded-[7px] border text-xs font-extrabold tabular-nums shadow-2xs transition-all duration-150 cursor-pointer hover:scale-[1.06] hover:z-10 ${getPaceTileClasses(
                               avgTier.level,
                               true
                             )} ${
                               destacarLacunas && avgIsGap
                                 ? "ring-2 ring-amber-400"
                                 : isActiveAvg
-                                ? "ring-2 ring-[#0B0F19] dark:ring-white"
+                                ? "ring-2 ring-[#1A3478] dark:ring-blue-300"
                                 : ""
                             } ${
                               destacarLacunas && !avgIsGap
@@ -382,18 +385,18 @@ export function KanHeatmapMatrix({
                           </button>
 
                           {isActiveAvg && (
-                            <div className="pointer-events-none absolute bottom-full right-0 mb-2 z-40 w-max max-w-[210px] rounded-lg border border-slate-700/80 bg-[#0B0F19] px-2.5 py-1.5 text-[11px] text-white shadow-lg">
+                            <div className="pointer-events-none absolute bottom-full right-0 mb-2 z-40 w-max max-w-[220px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-[11px] text-slate-900 dark:text-white shadow-lg">
                               <div className="font-bold truncate">
                                 {groupLabel}
                               </div>
-                              <div className="text-[10px] text-slate-300 mt-0.5 flex items-center gap-1.5">
-                                <span>{eixo}</span>
-                                <span className="opacity-50">·</span>
+                              <div className="text-[11px] text-slate-600 dark:text-slate-300 mt-0.5 flex items-center gap-1.5">
                                 <span
-                                  className="font-bold"
-                                  style={{ color: avgTier.color }}
-                                >
-                                  {avgTier.level} ({avgTier.index}/100)
+                                  className="inline-block h-2.5 w-2.5 rounded-[3px] shrink-0 border border-black/10"
+                                  style={{ backgroundColor: avgBlueColor }}
+                                />
+                                <span>{eixo}</span>
+                                <span className="font-bold text-slate-900 dark:text-white tabular-nums">
+                                  {avgTier.level} · {avgTier.index}/100
                                 </span>
                               </div>
                             </div>
@@ -437,7 +440,7 @@ export function KanHeatmapMatrix({
               {maiorForca && (
                 <span>
                   Força coletiva:{" "}
-                  <strong className="text-emerald-600 dark:text-emerald-400">
+                  <strong className="text-[#1A3478] dark:text-blue-400">
                     {maiorForca.eixo} ({maiorForca.tier.level} ·{" "}
                     {maiorForca.tier.index})
                   </strong>
@@ -446,7 +449,7 @@ export function KanHeatmapMatrix({
               {maiorLacuna && (
                 <span>
                   Maior lacuna:{" "}
-                  <strong className="text-amber-600 dark:text-amber-400">
+                  <strong className="text-slate-700 dark:text-slate-200">
                     {maiorLacuna.eixo} ({maiorLacuna.tier.level} ·{" "}
                     {maiorLacuna.tier.index})
                   </strong>
