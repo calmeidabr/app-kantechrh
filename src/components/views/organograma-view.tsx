@@ -49,6 +49,7 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { TalentoProfile, EquipeData, VagaData } from "@/lib/mock-data";
 import { KanTrianglesSvg } from "@/components/kan-triangles-svg";
+import { KanHeatmapMatrix } from "@/components/kan-heatmap-matrix";
 import { TalentProcessosButton } from "@/components/talent-processos-button";
 
 const EIXOS_COMPORTAMENTAIS = [
@@ -2831,209 +2832,23 @@ export function OrganogramaView({
                           </div>
                         </div>
 
-                        {/* 3. MAPA DE CALOR INTERATIVO DO DEPARTAMENTO */}
-                        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
-                          <div className="mb-4 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-                            <div>
-                              <h4 className="flex items-center gap-2 text-sm font-extrabold">
-                                <Flame className="h-4 w-4 text-[#ea580c]" />
-                                Mapa de Calor Interativo — Eixos Comportamentais
-                                do Departamento
-                              </h4>
-                              <p className="text-xs text-slate-500">
-                                Passe o mouse sobre as células para ver o
-                                detalhamento ou clique em &quot;Média&quot; para
-                                revelar o score médio da linha
-                              </p>
-                            </div>
-
-                            <div className="flex flex-wrap items-center gap-2">
-                              <div className="flex items-center rounded-xl border border-slate-200 bg-slate-50 p-0.5 dark:border-slate-800 dark:bg-slate-950">
-                                {(
-                                  Object.keys(
-                                    HEATMAP_PALETTES
-                                  ) as HeatmapPalette[]
-                                ).map((palKey) => (
-                                  <button
-                                    type="button"
-                                    key={palKey}
-                                    onClick={() => setHeatmapPalette(palKey)}
-                                    className={`flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-bold transition-all ${
-                                      heatmapPalette === palKey
-                                        ? "bg-white text-slate-900 shadow-2xs dark:bg-slate-800 dark:text-white"
-                                        : "text-slate-500 hover:text-slate-900 dark:text-slate-400"
-                                    }`}
-                                  >
-                                    <span>
-                                      {HEATMAP_PALETTES[palKey].swatch}
-                                    </span>
-                                    <span>
-                                      {HEATMAP_PALETTES[palKey].label}
-                                    </span>
-                                  </button>
-                                ))}
-                              </div>
-                            </div>
-                          </div>
-
-                          <div className="overflow-x-auto">
-                            <table className="w-full border-collapse text-xs">
-                              <thead>
-                                <tr className="border-b-2 border-slate-300 dark:border-slate-700">
-                                  <th className="w-48 px-3 py-2 text-left font-extrabold text-slate-700 dark:text-slate-200">
-                                    Eixo Comportamental
-                                  </th>
-                                  {heatmapMatrix.map(({ talento }) => {
-                                    const isLid = Boolean(
-                                      deptLeaders[talento.id]
-                                    );
-                                    return (
-                                      <th
-                                        key={talento.id}
-                                        className="min-w-[110px] px-2 py-2 text-center font-bold text-slate-700 dark:text-slate-200"
-                                      >
-                                        <span className="block truncate">
-                                          {isLid
-                                            ? `👑 ${talento.nome.split(" ")[0]}`
-                                            : talento.nome.split(" ")[0]}
-                                        </span>
-                                      </th>
-                                    );
-                                  })}
-                                  <th className="w-24 px-2 py-2 text-center font-extrabold text-[#ea580c]">
-                                    Média Setor
-                                  </th>
-                                </tr>
-                              </thead>
-                              <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
-                                {EIXOS_COMPORTAMENTAIS.map((eixo) => {
-                                  const rowScores = heatmapMatrix.map(
-                                    (m) => m.scores[eixo] || 0
-                                  );
-                                  const avg =
-                                    rowScores.reduce((a, b) => a + b, 0) /
-                                    Math.max(1, rowScores.length);
-                                  const avgStyle = getHeatmapCellStyle(
-                                    avg,
-                                    heatmapPalette
-                                  );
-                                  const isRevealed = Boolean(
-                                    revealedAverageRows[eixo]
-                                  );
-
-                                  return (
-                                    <tr key={eixo}>
-                                      <td className="px-3 py-2 font-bold text-slate-700 dark:text-slate-300">
-                                        {eixo}
-                                      </td>
-                                      {heatmapMatrix.map(
-                                        ({ talento, scores }) => {
-                                          const val = scores[eixo] || 0;
-                                          const cellStyle = getHeatmapCellStyle(
-                                            val,
-                                            heatmapPalette
-                                          );
-                                          return (
-                                            <td
-                                              key={talento.id}
-                                              onMouseEnter={() =>
-                                                setHoveredCell({
-                                                  membro: talento.nome,
-                                                  cargo: talento.cargo,
-                                                  eixo,
-                                                  pts: val,
-                                                  label: cellStyle.label,
-                                                })
-                                              }
-                                              onMouseLeave={() =>
-                                                setHoveredCell(null)
-                                              }
-                                              style={{
-                                                backgroundColor: cellStyle.bg,
-                                                color: cellStyle.text,
-                                              }}
-                                              className="cursor-pointer border border-white/60 px-2 py-2.5 text-center font-extrabold transition-transform hover:scale-[1.03] dark:border-slate-900"
-                                            >
-                                              <span className="text-[10px]">
-                                                {cellStyle.label}
-                                              </span>
-                                            </td>
-                                          );
-                                        }
-                                      )}
-                                      <td className="px-2 py-1.5 text-center">
-                                        <button
-                                          type="button"
-                                          onClick={() =>
-                                            setRevealedAverageRows((prev) => ({
-                                              ...prev,
-                                              [eixo]: !prev[eixo],
-                                            }))
-                                          }
-                                          className={`w-full rounded-lg px-2 py-1 text-[11px] font-extrabold transition-all ${
-                                            isRevealed
-                                              ? "bg-[#ea580c] text-white shadow-2xs"
-                                              : "border border-slate-300 bg-slate-100 text-slate-600 hover:bg-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
-                                          }`}
-                                        >
-                                          {isRevealed
-                                            ? avgStyle.label
-                                            : "Média"}
-                                        </button>
-                                      </td>
-                                    </tr>
-                                  );
-                                })}
-                              </tbody>
-                            </table>
-                          </div>
-
-                          {/* HOVER TOOLTIP CARD */}
-                          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-50 px-3.5 py-2 text-xs dark:bg-slate-950">
-                            {hoveredCell ? (
-                              <div className="flex flex-wrap items-center gap-2">
-                                <Badge className="bg-[#18345B] text-white">
-                                  {hoveredCell.membro}
-                                </Badge>
-                                <span className="text-slate-500">
-                                  {hoveredCell.cargo} •
-                                </span>
-                                <span className="font-bold text-slate-700 dark:text-slate-200">
-                                  Eixo {hoveredCell.eixo}:
-                                </span>
-                                <span className="font-extrabold text-[#ea580c]">
-                                  {hoveredCell.label}
-                                </span>
-                              </div>
-                            ) : (
-                              <span className="text-slate-400">
-                                Passe o cursor sobre qualquer célula do mapa de
-                                calor para inspecionar o resultado individual.
-                              </span>
-                            )}
-
-                            {/* LEGEND */}
-                            <div className="flex items-center gap-1.5 text-[10px] font-semibold text-slate-500">
-                              <span>Intensidade ({activePal.label}):</span>
-                              {[100, 220, 380, 520, 680].map((v) => {
-                                const st = getHeatmapCellStyle(
-                                  v,
-                                  heatmapPalette
-                                );
-                                return (
-                                  <span
-                                    key={v}
-                                    style={{
-                                      backgroundColor: st.bg,
-                                      color: st.text,
-                                    }}
-                                    className="inline-block h-3.5 w-6 rounded border border-black/10"
-                                  />
-                                );
-                              })}
-                            </div>
-                          </div>
-                        </div>
+                        {/* 3. MAPA DE CALOR INTERATIVO DO DEPARTAMENTO (MODELO PACEUI COMPACTO) */}
+                        <KanHeatmapMatrix
+                          title="Mapa de Calor Interativo — Eixos Comportamentais do Departamento"
+                          subtitle="Intensidade comportamental por colaborador nos 9 eixos · Escala unificada KAN (0–100)"
+                          badgeLabel="Índice KAN (0–100)"
+                          groupLabel="Média do Setor"
+                          averageLabel="Setor"
+                          eixos={EIXOS_COMPORTAMENTAIS}
+                          members={heatmapMatrix.map(({ talento, scores }) => ({
+                            id: talento.id,
+                            nome: talento.nome,
+                            cargo: talento.cargo,
+                            avatar: talento.avatar,
+                            isLider: Boolean(deptLeaders[talento.id]),
+                            scores,
+                          }))}
+                        />
                       </>
                     );
                   })()}

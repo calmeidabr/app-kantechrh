@@ -33,6 +33,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { SearchableSelect } from "@/components/ui/searchable-select";
 import { KanTrianglesSvg } from "@/components/kan-triangles-svg";
+import { KanHeatmapMatrix } from "@/components/kan-heatmap-matrix";
 import { TalentEquipesButton } from "@/components/talent-equipes-button";
 import { TalentProcessosButton } from "@/components/talent-processos-button";
 import {
@@ -1750,102 +1751,33 @@ export function DiagnosticoAmpliadoView({
             </div>
           </div>
 
-          {/* 2. MAPA DE CALOR INTERATIVO — EIXOS COMPORTAMENTAIS DA EQUIPE */}
-          <Card>
-            <CardHeader className="pb-3">
-              <CardTitle className="text-base">
-                Mapa de Calor Interativo — Eixos Comportamentais da Equipe
-              </CardTitle>
-              <CardDescription className="text-xs">
-                Intensidade comportamental por membro nos 9 eixos do Diagnóstico
-                Ampliado
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="overflow-x-auto">
-                <table className="w-full text-xs border-collapse">
-                  <thead>
-                    <tr className="border-b border-slate-200 dark:border-slate-800">
-                      <th className="py-2.5 pr-4 text-left font-bold text-slate-600 dark:text-slate-300">
-                        Eixo Comportamental
-                      </th>
-                      {equipeMembrosTalentos.map((m) => (
-                        <th
-                          key={m.id}
-                          className="px-2 py-2.5 text-center font-bold text-slate-700 dark:text-slate-200"
-                        >
-                          {m.nome.split(" ")[0]}
-                        </th>
-                      ))}
-                      <th className="px-2 py-2.5 text-center font-extrabold text-[#ea580c]">
-                        Média
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
-                    {EIXOS_RESUMO_ORDEM.map((eixo) => {
-                      const scores = equipeMembrosTalentos.map(
-                        (m) => diagEquipeMap[m.nome]?.score_eixos?.[eixo] ?? 0
-                      );
-                      const avg =
-                        scores.length > 0
-                          ? Math.round(
-                              scores.reduce((a, b) => a + b, 0) / scores.length
-                            )
-                          : 0;
-                      return (
-                        <tr key={eixo}>
-                          <td className="py-2 pr-4 font-semibold text-slate-700 dark:text-slate-200">
-                            {eixo}
-                          </td>
-                          {scores.map((pts, idx) => {
-                            const bg =
-                              pts >= 450
-                                ? "#009e3c"
-                                : pts >= 300
-                                ? "#42d374"
-                                : pts >= 150
-                                ? "#8ce2ad"
-                                : "#e6f7ed";
-                            const fg = pts >= 300 ? "#ffffff" : "#064e3b";
-                            const label =
-                              pts >= 450
-                                ? "Muito Alto"
-                                : pts >= 300
-                                ? "Alto"
-                                : pts >= 150
-                                ? "Médio"
-                                : "Inicial";
-                            return (
-                              <td key={idx} className="p-1.5 text-center">
-                                <div
-                                  style={{ backgroundColor: bg, color: fg }}
-                                  className="mx-auto flex h-8 w-20 items-center justify-center rounded-lg text-[10px] font-bold shadow-2xs"
-                                >
-                                  {label}
-                                </div>
-                              </td>
-                            );
-                          })}
-                          <td className="p-1.5 text-center">
-                            <div className="mx-auto flex h-8 w-20 items-center justify-center rounded-lg bg-slate-900 text-white dark:bg-slate-800 text-[10px] font-extrabold">
-                              {avg >= 450
-                                ? "Muito Alto"
-                                : avg >= 300
-                                ? "Alto"
-                                : avg >= 150
-                                ? "Médio"
-                                : "Inicial"}
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            </CardContent>
-          </Card>
+          {/* 2. MAPA DE CALOR INTERATIVO — EIXOS COMPORTAMENTAIS DA EQUIPE (MODELO PACEUI COMPACTO) */}
+          <KanHeatmapMatrix
+            title="Mapa de Calor Interativo — Eixos Comportamentais da Equipe"
+            subtitle="Intensidade comportamental por membro nos 9 eixos do Diagnóstico Ampliado"
+            badgeLabel="Índice KAN (0–100)"
+            groupLabel={`Média — ${selectedEquipeObj.nome}`}
+            averageLabel="Média"
+            eixos={EIXOS_RESUMO_ORDEM}
+            members={equipeMembrosTalentos.map((m) => ({
+              id: m.id,
+              nome: m.nome,
+              cargo: m.cargo,
+              avatar: m.avatar,
+              isLider: Boolean(
+                selectedEquipeObj.membros.find((em) => em.nome === m.nome)?.lider
+              ),
+              scores: diagEquipeMap[m.nome]?.score_eixos || {},
+            }))}
+            onInspectMember={(memberId) => {
+              const found = equipeMembrosTalentos.find((t) => t.id === memberId);
+              if (found) {
+                setEquipeSelNome("Nenhuma equipe selecionada");
+                setTalentoSelNome(found.nome);
+                if (onSelectTalento) onSelectTalento(found);
+              }
+            }}
+          />
 
           {/* 3. TABELA 3: SOFT SKILLS PREDOMINANTES + TRIÂNGULOS HARMÔNICOS */}
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">

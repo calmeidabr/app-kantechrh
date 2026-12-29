@@ -46,6 +46,7 @@ import {
 } from "@/lib/mock-data";
 import { getKanScaleTier } from "@/lib/kan-scale";
 import { KanTrianglesSvg } from "@/components/kan-triangles-svg";
+import { KanHeatmapMatrix } from "@/components/kan-heatmap-matrix";
 import { DiagnosticoAmpliadoView } from "@/components/views/diagnostico-ampliado-view";
 import { AdminTabelasEditor } from "@/components/views/admin-tabelas-editor";
 import { AdminHomeBannersPanel } from "@/components/views/admin-home-banners-panel";
@@ -1228,294 +1229,26 @@ export function PainelControleView({
                 </div>
               </div>
 
-              {/* 2. MAPA DE CALOR INTERATIVO - 9 EIXOS COMPORTAMENTAIS (SHADCN UI ROUNDED SQUIRCLE STYLE - 20% COMPACT) */}
-              <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-[#0d111d]">
-                <div className="mb-4 flex flex-col justify-between gap-3 lg:flex-row lg:items-center">
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                        Mapa de Calor Interativo — Eixos Comportamentais da
-                        Equipe
-                      </h3>
-                      <Badge
-                        variant="secondary"
-                        className="text-[10px] font-semibold"
-                      >
-                        {selectedEquipe.nome}
-                      </Badge>
-                    </div>
-                    <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                      Taxa de Equilíbrio & Intensidade Comportamental{" "}
-                      <span className="font-bold text-[#009e3c] dark:text-emerald-400">
-                        +3.42%
-                      </span>
-                    </p>
-                  </div>
-
-                  {/* Controls: Palette Switcher + Toggle Values */}
-                  <div className="flex flex-wrap items-center gap-2">
-                    <div className="flex items-center rounded-lg border border-slate-200/80 bg-slate-50 p-0.5 dark:border-slate-800 dark:bg-slate-900">
-                      {(
-                        [
-                          {
-                            id: "emerald",
-                            label: "Verde Shadcn",
-                            dot: "#009e3c",
-                          },
-                          { id: "purple", label: "Roxo KAN", dot: "#1D4ED8" },
-                          {
-                            id: "orange",
-                            label: "Laranja Kantech",
-                            dot: "#ea580c",
-                          },
-                        ] as const
-                      ).map((pal) => (
-                        <button
-                          key={pal.id}
-                          onClick={() => setHeatmapPalette(pal.id)}
-                          className={`flex items-center gap-1.5 rounded-md px-2 py-1 text-[11px] font-medium transition-all ${
-                            heatmapPalette === pal.id
-                              ? "bg-white text-slate-900 shadow-2xs dark:bg-slate-800 dark:text-white"
-                              : "text-slate-500 hover:text-slate-800 dark:text-slate-400"
-                          }`}
-                        >
-                          <span
-                            className="h-2 w-2 rounded-full"
-                            style={{ backgroundColor: pal.dot }}
-                          />
-                          {pal.label}
-                        </button>
-                      ))}
-                    </div>
-
-                    <button
-                      onClick={() => setShowHeatmapValues(!showHeatmapValues)}
-                      className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
-                        showHeatmapValues
-                          ? "border-[#18345B] bg-[#18345B] text-white dark:border-[#ea580c] dark:bg-[#ea580c]"
-                          : "border-slate-200/80 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300"
-                      }`}
-                    >
-                      {showHeatmapValues ? "Ocultar Pontos" : "Exibir Pontos"}
-                    </button>
-                  </div>
-                </div>
-
-                {/* Compact Rounded Squircle Heatmap Grid (~20% reduced) */}
-                <div className="overflow-x-auto pb-1">
-                  <div className="max-w-3xl space-y-2">
-                    {EIXOS_COMPORTAMENTAIS.map((eixo) => {
-                      const rowScores = equipeMembrosTalentos.map(
-                        (m) => calcularScoresEixos(m)[eixo] || 0
-                      );
-                      const avgScore =
-                        rowScores.length > 0
-                          ? Math.round(
-                              rowScores.reduce((a, b) => a + b, 0) /
-                                rowScores.length
-                            )
-                          : 0;
-                      const avgStyle = getHeatmapCellStyle(
-                        avgScore,
-                        heatmapPalette
-                      );
-
-                      return (
-                        <div
-                          key={eixo}
-                          className="grid grid-cols-[110px_1fr] items-center gap-3"
-                        >
-                          {/* Left Y-Axis Label */}
-                          <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                            {eixo}
-                          </span>
-
-                          {/* Rounded Squircle Tiles Row */}
-                          <div
-                            className="grid gap-2"
-                            style={{
-                              gridTemplateColumns: `repeat(${
-                                equipeMembrosTalentos.length + 1
-                              }, minmax(56px, 86px))`,
-                            }}
-                          >
-                            {equipeMembrosTalentos.map((m) => {
-                              const pts = calcularScoresEixos(m)[eixo] || 0;
-                              const style = getHeatmapCellStyle(
-                                pts,
-                                heatmapPalette
-                              );
-                              return (
-                                <div
-                                  key={m.id}
-                                  onMouseEnter={() =>
-                                    setHoveredCell({
-                                      membro: m.nome,
-                                      cargo: m.cargo,
-                                      eixo,
-                                      pts,
-                                      label: style.label,
-                                    })
-                                  }
-                                  onMouseLeave={() => setHoveredCell(null)}
-                                  title={`${m.nome} (${m.cargo}) • ${eixo}: ${pts} pts — ${style.label}`}
-                                  style={{
-                                    backgroundColor: style.bg,
-                                    color: style.text,
-                                  }}
-                                  className="group relative flex h-[38px] w-full cursor-pointer items-center justify-center rounded-[12px] text-[11px] font-bold transition-all duration-200 hover:scale-[1.04] hover:shadow-sm"
-                                >
-                                  <span
-                                    className={
-                                      showHeatmapValues
-                                        ? "opacity-100"
-                                        : "opacity-0 transition-opacity group-hover:opacity-100"
-                                    }
-                                  >
-                                    {pts}
-                                  </span>
-                                </div>
-                              );
-                            })}
-
-                            {/* Team Average Squircle Tile */}
-                            <div
-                              onMouseEnter={() =>
-                                setHoveredCell({
-                                  membro: `Média — ${selectedEquipe.nome}`,
-                                  cargo: "Consolidado da Equipe",
-                                  eixo,
-                                  pts: avgScore,
-                                  label: avgStyle.label,
-                                })
-                              }
-                              onMouseLeave={() => setHoveredCell(null)}
-                              title={`Média da Equipe • ${eixo}: ${avgScore} pts`}
-                              style={{
-                                backgroundColor: avgStyle.bg,
-                                color: avgStyle.text,
-                              }}
-                              className="group relative flex h-[38px] w-full cursor-pointer items-center justify-center rounded-[12px] ring-1 ring-slate-900/10 text-[11px] font-extrabold transition-all duration-200 hover:scale-[1.04] hover:shadow-sm dark:ring-white/15"
-                            >
-                              <span
-                                className={
-                                  showHeatmapValues
-                                    ? "opacity-100"
-                                    : "opacity-0 transition-opacity group-hover:opacity-100"
-                                }
-                              >
-                                {avgScore}
-                              </span>
-                            </div>
-                          </div>
-                        </div>
-                      );
-                    })}
-
-                    {/* Bottom X-Axis Labels (Members + Average) */}
-                    <div className="grid grid-cols-[110px_1fr] items-start gap-3 pt-1.5">
-                      <span />
-                      <div
-                        className="grid gap-2 text-center"
-                        style={{
-                          gridTemplateColumns: `repeat(${
-                            equipeMembrosTalentos.length + 1
-                          }, minmax(56px, 86px))`,
-                        }}
-                      >
-                        {equipeMembrosTalentos.map((m) => {
-                          const isLider = selectedEquipe.membros.find(
-                            (em) => em.nome === m.nome
-                          )?.lider;
-                          const shortName = m.nome.split(" ")[0];
-                          return (
-                            <div
-                              key={m.id}
-                              className="flex flex-col items-center"
-                            >
-                              <span className="truncate text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                                {isLider ? `👑 ${shortName}` : shortName}
-                              </span>
-                            </div>
-                          );
-                        })}
-                        <div className="flex flex-col items-center">
-                          <span className="text-[11px] font-bold text-slate-700 dark:text-slate-200">
-                            Média
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Footer: Interactive Hover Readout + Rounded Squircle Legend */}
-                <div className="mt-6 flex flex-col justify-between gap-4 border-t border-slate-100 pt-4 sm:flex-row sm:items-center dark:border-slate-800/80">
-                  <div className="min-h-[24px] text-xs text-slate-500 dark:text-slate-400">
-                    {hoveredCell ? (
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-bold text-slate-900 dark:text-white">
-                          {hoveredCell.membro}
-                        </span>
-                        <span>•</span>
-                        <span className="font-semibold text-[#18345B] dark:text-blue-300">
-                          {hoveredCell.eixo}
-                        </span>
-                        <span>•</span>
-                        <Badge variant="secondary" className="font-mono text-xs">
-                          {hoveredCell.pts} pts
-                        </Badge>
-                        <span className="text-slate-400">
-                          ({hoveredCell.label})
-                        </span>
-                      </div>
-                    ) : (
-                      <span>
-                        Passe o mouse sobre qualquer bloco arredondado para
-                        inspecionar a pontuação exata do membro no eixo.
-                      </span>
-                    )}
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-3 text-xs">
-                    {[
-                      {
-                        label: "Inicial",
-                        color: HEATMAP_PALETTES[heatmapPalette].levels[0],
-                      },
-                      {
-                        label: "Baixo",
-                        color: HEATMAP_PALETTES[heatmapPalette].levels[1],
-                      },
-                      {
-                        label: "Médio",
-                        color: HEATMAP_PALETTES[heatmapPalette].levels[2],
-                      },
-                      {
-                        label: "Alto",
-                        color: HEATMAP_PALETTES[heatmapPalette].levels[3],
-                      },
-                      {
-                        label: "Muito Alto",
-                        color: HEATMAP_PALETTES[heatmapPalette].levels[4],
-                      },
-                    ].map((item) => (
-                      <div
-                        key={item.label}
-                        className="flex items-center gap-1.5"
-                      >
-                        <span
-                          className="inline-block h-4 w-4 rounded-[5px]"
-                          style={{ backgroundColor: item.color }}
-                        />
-                        <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                          {item.label}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </div>
+              {/* 2. MAPA DE CALOR INTERATIVO - 9 EIXOS COMPORTAMENTAIS (MODELO PACEUI COMPACTO) */}
+              <KanHeatmapMatrix
+                title="Mapa de Calor Interativo — Eixos Comportamentais da Equipe"
+                subtitle="Escala unificada: Latente · Em Desenvolvimento · Moderado · Alto · Dominante"
+                badgeLabel={selectedEquipe.nome}
+                groupLabel={`Média — ${selectedEquipe.nome}`}
+                averageLabel="Média"
+                eixos={EIXOS_COMPORTAMENTAIS}
+                members={equipeMembrosTalentos.map((m) => ({
+                  id: m.id,
+                  nome: m.nome,
+                  cargo: m.cargo,
+                  avatar: m.avatar,
+                  isLider: Boolean(
+                    selectedEquipe.membros.find((em) => em.nome === m.nome)
+                      ?.lider
+                  ),
+                  scores: calcularScoresEixos(m),
+                }))}
+              />
 
               {/* 3. TABELA 3: SOFT SKILLS PREDOMINANTES + TRIÂNGULOS DA EQUIPE */}
               <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">

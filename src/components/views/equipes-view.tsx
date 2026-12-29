@@ -38,6 +38,7 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { SearchableSelect } from "@/components/ui/searchable-select";
 import { KanTrianglesSvg } from "@/components/kan-triangles-svg";
+import { KanHeatmapMatrix } from "@/components/kan-heatmap-matrix";
 import { TalentProcessosButton } from "@/components/talent-processos-button";
 import { openEquipePdfPrintWindow } from "@/lib/equipe-pdf";
 import { getKanScaleTier } from "@/lib/kan-scale";
@@ -2803,317 +2804,34 @@ export function EquipesView({
                         })()}
 
                         {/* ===========================================================
-                            2. ABA 3: MAPA DE CALOR INTERATIVO - 9 EIXOS (ESCALA UNIFICADA KAN 0–100 + MÉDIA SEMPRE VISÍVEL)
+                            2. ABA 3: MAPA DE CALOR INTERATIVO - 9 EIXOS (MODELO PACEUI COMPACTO)
                         ============================================================ */}
-                        {activeEquipeTab === "mapa_calor" && (() => {
-                          const eixoAvgs = EIXOS_COMPORTAMENTAIS.map((eixo) => {
-                            const vals = equipeMembrosTalentos.map(
-                              (m) => calcularScoresEixos(m)[eixo] || 0
-                            );
-                            const avg =
-                              vals.length > 0
-                                ? Math.round(
-                                    vals.reduce((a, b) => a + b, 0) / vals.length
-                                  )
-                                : 0;
-                            return { eixo, avg, tier: getKanScaleTier(avg) };
-                          });
-                          const maiorForcaEq = [...eixoAvgs].sort(
-                            (a, b) => b.avg - a.avg
-                          )[0];
-                          const maiorLacunaEq = [...eixoAvgs].sort(
-                            (a, b) => a.avg - b.avg
-                          )[0];
-
-                          return (
-                            <div className="rounded-2xl border border-slate-200/80 bg-white p-3.5 sm:p-5 shadow-xs dark:border-slate-800 dark:bg-[#0d111d] space-y-4">
-                              <div className="flex flex-col justify-between gap-3 lg:flex-row lg:items-center">
-                                <div>
-                                  <div className="flex items-center gap-2">
-                                    <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                                      Mapa de Calor — 9 Eixos Comportamentais
-                                    </h3>
-                                    <Badge
-                                      variant="secondary"
-                                      className="text-[10px] font-semibold"
-                                    >
-                                      Índice KAN (0–100)
-                                    </Badge>
-                                  </div>
-                                  <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                                    Escala unificada: Latente · Em Desenvolvimento · Moderado · Alto · Dominante
-                                  </p>
-                                </div>
-
-                                <button
-                                  type="button"
-                                  onClick={() => setDestacarLacunas((v) => !v)}
-                                  className={`inline-flex h-8 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold transition-colors ${
-                                    destacarLacunas
-                                      ? "border-amber-400 bg-amber-50 text-amber-800 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-300"
-                                      : "border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
-                                  }`}
-                                >
-                                  <AlertTriangle className="h-3.5 w-3.5" />
-                                  <span>
-                                    {destacarLacunas
-                                      ? "Destacando Lacunas"
-                                      : "Destacar Lacunas"}
-                                  </span>
-                                </button>
-                              </div>
-
-                              {/* Squircle Heatmap Table (Coluna MÉDIA sempre visível com Nível · Índice) */}
-                              <div className="overflow-x-auto pb-1">
-                                <table className="w-full min-w-[420px] sm:min-w-[600px] table-fixed border-separate border-spacing-x-1.5 border-spacing-y-1.5">
-                                  <colgroup>
-                                    <col className="w-[95px] sm:w-[120px]" />
-                                    {equipeMembrosTalentos.map((m) => (
-                                      <col key={m.id} />
-                                    ))}
-                                    <col className="w-[100px] sm:w-[125px]" />
-                                  </colgroup>
-
-                                  <thead>
-                                    <tr>
-                                      <th className="text-left align-bottom pb-1 px-0.5">
-                                        <span className="text-[9px] sm:text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                                          Dimensões
-                                        </span>
-                                      </th>
-                                      {equipeMembrosTalentos.map((m) => (
-                                        <th
-                                          key={m.id}
-                                          className="text-center align-bottom pb-1 px-0.5"
-                                        >
-                                          <button
-                                            type="button"
-                                            onClick={() => onInspectTalento(m)}
-                                            className="flex flex-col items-center justify-end w-full cursor-pointer group focus:outline-none"
-                                            title={`Abrir diagnóstico de ${m.nome} (${m.cargo})`}
-                                          >
-                                            <img
-                                              src={m.avatar}
-                                              alt={m.nome}
-                                              className="h-6 w-6 rounded-full object-cover ring-1 ring-slate-200 dark:ring-slate-700 group-hover:ring-2 group-hover:ring-[#ea580c] transition-all mb-1"
-                                            />
-                                            <span className="block w-full truncate text-[9px] sm:text-[10px] font-bold text-slate-700 dark:text-slate-300 group-hover:text-[#ea580c]">
-                                              {m.nome.split(" ")[0]}
-                                            </span>
-                                          </button>
-                                        </th>
-                                      ))}
-                                      <th className="text-center align-bottom pb-1 px-0.5">
-                                        <span className="inline-flex items-center justify-center rounded-md bg-slate-900 dark:bg-slate-100 px-2 py-0.5 text-[9px] sm:text-[10px] font-extrabold text-white dark:text-slate-900 uppercase tracking-wider">
-                                          Média
-                                        </span>
-                                      </th>
-                                    </tr>
-                                  </thead>
-
-                                  <tbody>
-                                    {EIXOS_COMPORTAMENTAIS.map((eixo) => {
-                                      const rowScores = equipeMembrosTalentos.map(
-                                        (m) => calcularScoresEixos(m)[eixo] || 0
-                                      );
-                                      const avgScore =
-                                        rowScores.length > 0
-                                          ? Math.round(
-                                              rowScores.reduce((a, b) => a + b, 0) /
-                                                rowScores.length
-                                            )
-                                          : 0;
-                                      const avgTier = getKanScaleTier(avgScore);
-                                      const avgIsGap = avgScore < 150;
-
-                                      return (
-                                        <tr key={eixo}>
-                                          <td className="text-left align-middle pr-1">
-                                            <span
-                                              className="block truncate text-[10px] sm:text-xs font-semibold text-slate-700 dark:text-slate-300"
-                                              title={eixo}
-                                            >
-                                              {eixo}
-                                            </span>
-                                          </td>
-
-                                          {equipeMembrosTalentos.map((m) => {
-                                            const pts =
-                                              calcularScoresEixos(m)[eixo] || 0;
-                                            const tier = getKanScaleTier(pts);
-                                            const isGap = pts < 150;
-                                            const dimmed =
-                                              destacarLacunas && !isGap;
-
-                                            return (
-                                              <td
-                                                key={m.id}
-                                                className="p-0 align-middle"
-                                              >
-                                                <div
-                                                  onMouseEnter={() =>
-                                                    setHoveredCell({
-                                                      membro: m.nome,
-                                                      cargo: m.cargo,
-                                                      eixo,
-                                                      pts,
-                                                      index: tier.index,
-                                                      label: tier.level,
-                                                      color: tier.color,
-                                                    })
-                                                  }
-                                                  onClick={() =>
-                                                    setHoveredCell({
-                                                      membro: m.nome,
-                                                      cargo: m.cargo,
-                                                      eixo,
-                                                      pts,
-                                                      index: tier.index,
-                                                      label: tier.level,
-                                                      color: tier.color,
-                                                    })
-                                                  }
-                                                  onMouseLeave={() =>
-                                                    setHoveredCell(null)
-                                                  }
-                                                  title={`${m.nome} • ${eixo}: ${tier.level} (${tier.index}/100)`}
-                                                  style={{
-                                                    backgroundColor: tier.badgeBg,
-                                                    color: tier.color,
-                                                    borderColor:
-                                                      destacarLacunas && isGap
-                                                        ? "#F59E0B"
-                                                        : `${tier.color}33`,
-                                                  }}
-                                                  className={`flex h-[32px] sm:h-[38px] w-full cursor-pointer items-center justify-center rounded-lg border text-[9px] sm:text-[10.5px] font-bold transition-all hover:scale-[1.03] ${
-                                                    dimmed ? "opacity-25" : "opacity-100"
-                                                  }`}
-                                                >
-                                                  <span className="truncate px-1">
-                                                    {tier.level === "Em Desenvolvimento"
-                                                      ? "Em Desenv."
-                                                      : tier.level}
-                                                    <span className="hidden sm:inline font-mono opacity-80">
-                                                      {" "}
-                                                      · {tier.index}
-                                                    </span>
-                                                  </span>
-                                                </div>
-                                              </td>
-                                            );
-                                          })}
-
-                                          {/* Coluna MÉDIA sempre visível: Rótulo + Índice 0–100 */}
-                                          <td className="p-0 align-middle">
-                                            <div
-                                              onMouseEnter={() =>
-                                                setHoveredCell({
-                                                  membro: "Média da Equipe",
-                                                  cargo: eq.nome,
-                                                  eixo,
-                                                  pts: avgScore,
-                                                  index: avgTier.index,
-                                                  label: avgTier.level,
-                                                  color: avgTier.color,
-                                                })
-                                              }
-                                              onClick={() =>
-                                                setHoveredCell({
-                                                  membro: "Média da Equipe",
-                                                  cargo: eq.nome,
-                                                  eixo,
-                                                  pts: avgScore,
-                                                  index: avgTier.index,
-                                                  label: avgTier.level,
-                                                  color: avgTier.color,
-                                                })
-                                              }
-                                              onMouseLeave={() =>
-                                                setHoveredCell(null)
-                                              }
-                                              title={`Média da Equipe • ${eixo}: ${avgTier.level} (${avgTier.index}/100)`}
-                                              style={{
-                                                backgroundColor: avgTier.color,
-                                                color: "#FFFFFF",
-                                              }}
-                                              className={`flex h-[32px] sm:h-[38px] w-full cursor-pointer items-center justify-center rounded-lg text-[9px] sm:text-[10.5px] font-extrabold shadow-2xs transition-all hover:scale-[1.03] ${
-                                                destacarLacunas && !avgIsGap
-                                                  ? "opacity-30"
-                                                  : "opacity-100"
-                                              }`}
-                                            >
-                                              <span className="truncate px-1">
-                                                {avgTier.level === "Em Desenvolvimento"
-                                                  ? "Em Desenv."
-                                                  : avgTier.level}{" "}
-                                                · {avgTier.index}
-                                              </span>
-                                            </div>
-                                          </td>
-                                        </tr>
-                                      );
-                                    })}
-                                  </tbody>
-                                </table>
-                              </div>
-
-                              {/* Painel Dinâmico de Insight (Hover/Clique ou Resumo Força vs Lacuna) */}
-                              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/60 px-4 py-2.5 text-xs">
-                                {hoveredCell ? (
-                                  <>
-                                    <div className="flex items-center gap-2 min-w-0">
-                                      <span
-                                        className="h-2.5 w-2.5 rounded-full shrink-0"
-                                        style={{ backgroundColor: hoveredCell.color }}
-                                      />
-                                      <span className="font-bold text-slate-900 dark:text-white truncate">
-                                        {hoveredCell.membro}
-                                      </span>
-                                      <span className="text-slate-400">·</span>
-                                      <span className="text-slate-500 dark:text-slate-400 truncate">
-                                        Eixo {hoveredCell.eixo}
-                                      </span>
-                                    </div>
-                                    <div className="flex items-center gap-2 shrink-0">
-                                      <span
-                                        className="font-extrabold"
-                                        style={{ color: hoveredCell.color }}
-                                      >
-                                        {hoveredCell.label} ({hoveredCell.index}/100)
-                                      </span>
-                                    </div>
-                                  </>
-                                ) : (
-                                  <>
-                                    <div className="flex flex-wrap items-center gap-3 text-slate-600 dark:text-slate-300">
-                                      {maiorForcaEq && (
-                                        <span>
-                                          Força coletiva:{" "}
-                                          <strong className="text-emerald-600 dark:text-emerald-400">
-                                            {maiorForcaEq.eixo} ({maiorForcaEq.tier.level} ·{" "}
-                                            {maiorForcaEq.tier.index})
-                                          </strong>
-                                        </span>
-                                      )}
-                                      {maiorLacunaEq && (
-                                        <span>
-                                          Maior lacuna:{" "}
-                                          <strong className="text-amber-600 dark:text-amber-400">
-                                            {maiorLacunaEq.eixo} ({maiorLacunaEq.tier.level} ·{" "}
-                                            {maiorLacunaEq.tier.index})
-                                          </strong>
-                                        </span>
-                                      )}
-                                    </div>
-                                    <span className="text-[11px] text-slate-400 shrink-0">
-                                      Passe o mouse ou clique em uma célula para inspecionar
-                                    </span>
-                                  </>
-                                )}
-                              </div>
-                            </div>
-                          );
-                        })()}
+                        {activeEquipeTab === "mapa_calor" && (
+                          <KanHeatmapMatrix
+                            title="Mapa de Calor — 9 Eixos Comportamentais"
+                            subtitle="Escala unificada: Latente · Em Desenvolvimento · Moderado · Alto · Dominante"
+                            badgeLabel="Índice KAN (0–100)"
+                            groupLabel={`Média — ${eq.nome}`}
+                            averageLabel="Média"
+                            eixos={EIXOS_COMPORTAMENTAIS}
+                            members={equipeMembrosTalentos.map((m) => ({
+                              id: m.id,
+                              nome: m.nome,
+                              cargo: m.cargo,
+                              avatar: m.avatar,
+                              isLider: Boolean(
+                                eq.membros.find((em) => em.nome === m.nome)?.lider
+                              ),
+                              scores: calcularScoresEixos(m),
+                            }))}
+                            onInspectMember={(memberId) => {
+                              const found = equipeMembrosTalentos.find(
+                                (t) => t.id === memberId
+                              );
+                              if (found) onInspectTalento(found);
+                            }}
+                          />
+                        )}
                       </div>
                     )}
                   </div>
