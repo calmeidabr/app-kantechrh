@@ -3,7 +3,6 @@
 import React, { useState, useMemo, useEffect } from "react";
 import {
   Search,
-  BarChart3,
   Users,
   Sparkles,
   Award,
@@ -13,6 +12,8 @@ import {
   RotateCcw,
   Eye,
   CheckCircle2,
+  ChevronDown,
+  X,
 } from "lucide-react";
 import {
   ResponsiveContainer,
@@ -22,9 +23,6 @@ import {
   YAxis,
   CartesianGrid,
   Tooltip as RechartsTooltip,
-  PieChart,
-  Pie,
-  Cell,
 } from "recharts";
 import {
   Card,
@@ -36,6 +34,13 @@ import {
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
+import {
+  NumberTicker,
+  BlurFade,
+  MagicCard,
+  KanArcGauge,
+  KanAnimatedBeamCard,
+} from "@/components/magic-ui";
 import { TalentoProfile, SOFT_SKILLS_OPCOES } from "@/lib/mock-data";
 
 interface PeopleAnalyticsViewProps {
@@ -65,13 +70,12 @@ function getGeracao(dataNasc: string): string {
 }
 
 const CHART_PALETTE = [
-  "#ea580c",
-  "#18345B",
-  "#2563EB",
-  "#10b981",
-  "#06b6d4",
-  "#f59e0b",
-  "#ec4899",
+  "#0284C7",
+  "#10B981",
+  "#F59E0B",
+  "#0B0F19",
+  "#00F0FF",
+  "#64748B",
 ];
 
 const normText = (s?: string | null) =>
@@ -91,8 +95,28 @@ export function PeopleAnalyticsView({
   const [selectedCargo, setSelectedCargo] = useState<string>("Todos");
   const [selectedGeracao, setSelectedGeracao] = useState<string>("Todas");
   const [selectedSoftSkills, setSelectedSoftSkills] = useState<string[]>([]);
+  const [softSkillsOpen, setSoftSkillsOpen] = useState<boolean>(false);
+  const [softSkillsQuery, setSoftSkillsQuery] = useState<string>("");
   const [buscaNomeAnalytics, setBuscaNomeAnalytics] = useState<string>("");
   const [visibleTalentosCount, setVisibleTalentosCount] = useState<number>(10);
+
+  useEffect(() => {
+    if (!softSkillsOpen) return;
+    const onOutside = (e: MouseEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (t?.closest("[data-analytics-skills-popover]")) return;
+      setSoftSkillsOpen(false);
+    };
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setSoftSkillsOpen(false);
+    };
+    document.addEventListener("mousedown", onOutside);
+    document.addEventListener("keydown", onEsc);
+    return () => {
+      document.removeEventListener("mousedown", onOutside);
+      document.removeEventListener("keydown", onEsc);
+    };
+  }, [softSkillsOpen]);
 
   useEffect(() => {
     setVisibleTalentosCount(10);
@@ -183,26 +207,66 @@ export function PeopleAnalyticsView({
     buscaNomeAnalytics,
   ]);
 
-  // KPIs
+  // KPIs + Força Dominante KAN + Top Soft Skills do recorte
   const kpis = useMemo(() => {
     const total = filteredTalentos.length;
     const perfCounts: Record<string, number> = {};
+    const kanCounts = { criacao: 0, movimento: 0, finalidade: 0 };
+    const skillCounts: Record<string, number> = {};
+
     filteredTalentos.forEach((t) => {
       t.perfis_lista.forEach((p) => {
         perfCounts[p] = (perfCounts[p] || 0) + 1;
       });
+      const k = normText(t.kan_nome);
+      if (k.includes("cria")) kanCounts.criacao += 1;
+      else if (k.includes("mov")) kanCounts.movimento += 1;
+      else kanCounts.finalidade += 1;
+
+      (t.soft_skills_compativeis || []).forEach((sk) => {
+        skillCounts[sk] = (skillCounts[sk] || 0) + 1;
+      });
     });
-    const topPerfil =
-      Object.entries(perfCounts).sort((a, b) => b[1] - a[1])[0]?.[0] || "N/A";
-    const comIA = filteredTalentos.filter(
-      (t) => t.ai_diagnosis && t.ai_diagnosis.length > 0
-    ).length;
-    const pctIA = total > 0 ? Math.round((comIA / total) * 100) : 0;
+
+    const topPerfilEntry = Object.entries(perfCounts).sort(
+      (a, b) => b[1] - a[1]
+    )[0];
+    const topPerfil = topPerfilEntry?.[0] || "N/A";
+    const topPerfilPct =
+      total > 0 && topPerfilEntry
+        ? Math.round((topPerfilEntry[1] / total) * 100)
+        : 0;
+
+    const kanEntries = [
+      { nome: "Criação", count: kanCounts.criacao, color: "#0284C7" },
+      { nome: "Movimento", count: kanCounts.movimento, color: "#F59E0B" },
+      { nome: "Finalidade", count: kanCounts.finalidade, color: "#10B981" },
+    ].sort((a, b) => b.count - a.count);
+
+    const topKan = kanEntries[0];
+    const topKanPct =
+      total > 0 ? Math.round((topKan.count / total) * 100) : 0;
+
     const gruposUnicos = new Set(
       filteredTalentos.map((t) => t.departamento || t.grupo)
     ).size;
 
-    return { total, topPerfil, pctIA, gruposUnicos };
+    const topSoftSkills = Object.entries(skillCounts)
+      .map(([nome, count]) => ({ nome, count }))
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 5);
+
+    return {
+      total,
+      topPerfil,
+      topPerfilPct,
+      topKanNome: topKan.nome,
+      topKanPct,
+      topKanColor: topKan.color,
+      kanCounts,
+      gruposUnicos,
+      topSoftSkills,
+    };
   }, [filteredTalentos]);
 
   // Chart 1: Distribuição de Perfis Comportamentais
@@ -281,406 +345,466 @@ export function PeopleAnalyticsView({
     setBuscaNomeAnalytics("");
   };
 
+  const filteredSoftSkillsOpcoes = useMemo(() => {
+    const q = normText(softSkillsQuery);
+    if (!q) return SOFT_SKILLS_OPCOES;
+    return SOFT_SKILLS_OPCOES.filter((s) => normText(s).includes(q));
+  }, [softSkillsQuery]);
+
+  const hasActiveFilters =
+    selectedGrupo !== "Todos" ||
+    selectedProfissao !== "Todas" ||
+    selectedCargo !== "Todos" ||
+    selectedGeracao !== "Todas" ||
+    selectedSoftSkills.length > 0 ||
+    Boolean(buscaNomeAnalytics.trim());
+
   return (
-    <div className="space-y-6">
-      {/* HEADER */}
-      <div className="flex flex-col justify-between gap-4 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-[#0d111d] lg:flex-row lg:items-center">
-        <div className="space-y-1">
+    <div className="space-y-5">
+      {/* HEADER COMPACTO */}
+      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+        <div>
           <div className="flex items-center gap-2">
-            <Badge className="bg-[#18345B] text-white">PEOPLE ANALYTICS</Badge>
-            <Badge variant="orange">BI Comportamental KAN</Badge>
+            <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-white">
+              Analytics &amp; BI Comportamental
+            </h1>
+            <Badge className="bg-[#0B0F19] text-white text-[10px]">
+              KAN BI
+            </Badge>
           </div>
-          <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-white">
-            Analytics & BI Comportamental Consolidado
-          </h1>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            Inteligência demográfica, cruzamento de Soft Skills e distribuição
-            de forças KAN e perfis comportamentais.
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+            Inteligência demográfica, cruzamento de Soft Skills e forças primordiais KAN.
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 shrink-0">
+          {hasActiveFilters && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleResetFilters}
+              className="h-8 text-xs"
+            >
+              <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
+              Limpar Filtros
+            </Button>
+          )}
           <Button
-            variant="outline"
             size="sm"
-            onClick={handleResetFilters}
-            className="text-xs"
-          >
-            <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
-            Limpar Filtros
-          </Button>
-          <Button
-            size="sm"
-            className="bg-[#ea580c] text-xs font-semibold text-white hover:bg-[#d9460f]"
+            className="h-8 bg-[#0B0F19] hover:bg-[#1E293B] dark:bg-slate-100 dark:text-[#0B0F19] text-xs font-semibold text-white"
           >
             <Download className="mr-1.5 h-3.5 w-3.5" />
-            Exportar Relatório BI
+            Exportar BI
           </Button>
         </div>
       </div>
 
-      {/* GLOBAL FILTERS & SMART SOFT SKILLS FILTER */}
-      <Card>
-        <CardHeader className="pb-3">
-          <CardTitle className="flex items-center gap-2 text-sm font-bold">
-            <Filter className="h-4 w-4 text-[#ea580c]" />
-            Filtros Globais & Filtro Comportamental Inteligente
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <div className="space-y-1">
-              <label className="text-[11px] font-semibold text-slate-500">
-                Filtrar por Departamento / Grupo:
-              </label>
-              <select
-                value={selectedGrupo}
-                onChange={(e) => setSelectedGrupo(e.target.value)}
-                className="h-9 w-full rounded-lg border border-input bg-background px-3 text-xs font-medium"
-              >
-                <option value="Todos">Todos os Departamentos</option>
-                {opcoesGrupos.map((g) => (
-                  <option key={g} value={g}>
-                    {g}
-                  </option>
-                ))}
-              </select>
-            </div>
+      {/* BARRA DE FILTROS COMPACTA (1 LINHA): 4 SELECTS + POPOVER PESQUISÁVEL DE SOFT SKILLS */}
+      <div className="rounded-xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-[#0d111d] p-3 shadow-2xs space-y-2.5">
+        <div className="grid grid-cols-2 gap-2 lg:grid-cols-5">
+          <select
+            value={selectedGrupo}
+            onChange={(e) => setSelectedGrupo(e.target.value)}
+            aria-label="Departamento"
+            className="h-9 w-full rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900 px-2.5 text-xs font-medium text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-[#0284C7]"
+          >
+            <option value="Todos">Departamento: Todos</option>
+            {opcoesGrupos.map((g) => (
+              <option key={g} value={g}>
+                {g}
+              </option>
+            ))}
+          </select>
 
-            <div className="space-y-1">
-              <label className="text-[11px] font-semibold text-slate-500">
-                Filtrar por Profissão:
-              </label>
-              <select
-                value={selectedProfissao}
-                onChange={(e) => setSelectedProfissao(e.target.value)}
-                className="h-9 w-full rounded-lg border border-input bg-background px-3 text-xs font-medium"
-              >
-                <option value="Todas">Todas as Profissões</option>
-                {opcoesProfissoes.map((p) => (
-                  <option key={p} value={p}>
-                    {p}
-                  </option>
-                ))}
-              </select>
-            </div>
+          <select
+            value={selectedProfissao}
+            onChange={(e) => setSelectedProfissao(e.target.value)}
+            aria-label="Profissão"
+            className="h-9 w-full rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900 px-2.5 text-xs font-medium text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-[#0284C7]"
+          >
+            <option value="Todas">Profissão: Todas</option>
+            {opcoesProfissoes.map((p) => (
+              <option key={p} value={p}>
+                {p}
+              </option>
+            ))}
+          </select>
 
-            <div className="space-y-1">
-              <label className="text-[11px] font-semibold text-slate-500">
-                Filtrar por Cargo:
-              </label>
-              <select
-                value={selectedCargo}
-                onChange={(e) => setSelectedCargo(e.target.value)}
-                className="h-9 w-full rounded-lg border border-input bg-background px-3 text-xs font-medium"
-              >
-                <option value="Todos">Todos os Cargos</option>
-                {opcoesCargos.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
-              </select>
-            </div>
+          <select
+            value={selectedCargo}
+            onChange={(e) => setSelectedCargo(e.target.value)}
+            aria-label="Cargo"
+            className="h-9 w-full rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900 px-2.5 text-xs font-medium text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-[#0284C7]"
+          >
+            <option value="Todos">Cargo: Todos</option>
+            {opcoesCargos.map((c) => (
+              <option key={c} value={c}>
+                {c}
+              </option>
+            ))}
+          </select>
 
-            <div className="space-y-1">
-              <label className="text-[11px] font-semibold text-slate-500">
-                Filtrar por Geração Etária:
-              </label>
-              <select
-                value={selectedGeracao}
-                onChange={(e) => setSelectedGeracao(e.target.value)}
-                className="h-9 w-full rounded-lg border border-input bg-background px-3 text-xs font-medium"
-              >
-                <option value="Todas">Todas as Gerações</option>
-                {opcoesGeracoes.map((g) => (
-                  <option key={g} value={g}>
-                    {g}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
+          <select
+            value={selectedGeracao}
+            onChange={(e) => setSelectedGeracao(e.target.value)}
+            aria-label="Geração Etária"
+            className="h-9 w-full rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900 px-2.5 text-xs font-medium text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-[#0284C7]"
+          >
+            <option value="Todas">Geração: Todas</option>
+            {opcoesGeracoes.map((g) => (
+              <option key={g} value={g}>
+                {g}
+              </option>
+            ))}
+          </select>
 
-          <div className="border-t border-slate-100 pt-3 dark:border-slate-800">
-            <div className="mb-2 flex items-center justify-between">
-              <span className="text-xs font-bold text-[#18345B] dark:text-blue-300">
-                Filtro Comportamental Inteligente por Soft Skills (Interseção de
-                Traços KAN):
+          {/* Popover Pesquisável de Soft Skills */}
+          <div
+            className="relative col-span-2 lg:col-span-1"
+            data-analytics-skills-popover
+          >
+            <button
+              type="button"
+              onClick={() => setSoftSkillsOpen((o) => !o)}
+              aria-expanded={softSkillsOpen}
+              className={`flex h-9 w-full items-center justify-between gap-2 rounded-lg border px-3 text-xs font-semibold transition-colors ${
+                selectedSoftSkills.length > 0
+                  ? "border-[#0284C7] bg-sky-50/80 text-[#0284C7] dark:bg-sky-950/40 dark:text-sky-300"
+                  : "border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:border-slate-300"
+              }`}
+            >
+              <span className="flex items-center gap-1.5 truncate">
+                <Filter className="h-3.5 w-3.5 shrink-0" />
+                <span className="truncate">
+                  Soft Skills
+                  {selectedSoftSkills.length > 0
+                    ? ` (${selectedSoftSkills.length})`
+                    : ""}
+                </span>
               </span>
-              {selectedSoftSkills.length > 0 && (
-                <span className="text-[11px] text-[#ea580c] font-semibold">
-                  {selectedSoftSkills.length} Soft Skill(s) ativa(s)
-                </span>
-              )}
+              <ChevronDown
+                className={`h-3.5 w-3.5 shrink-0 transition-transform ${
+                  softSkillsOpen ? "rotate-180" : ""
+                }`}
+              />
+            </button>
+
+            {softSkillsOpen && (
+              <div className="absolute right-0 top-10 z-50 w-72 sm:w-80 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl overflow-hidden">
+                <div className="border-b border-slate-100 dark:border-slate-800 p-2 flex items-center gap-2">
+                  <div className="relative flex-1">
+                    <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-slate-400" />
+                    <input
+                      autoFocus
+                      type="text"
+                      value={softSkillsQuery}
+                      onChange={(e) => setSoftSkillsQuery(e.target.value)}
+                      placeholder="Pesquisar soft skill..."
+                      className="h-7 w-full rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 pl-8 pr-2 text-xs focus:outline-none focus:ring-1 focus:ring-[#0284C7]"
+                    />
+                  </div>
+                  {selectedSoftSkills.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setSelectedSoftSkills([])}
+                      className="text-[10.5px] font-semibold text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 shrink-0"
+                    >
+                      Limpar
+                    </button>
+                  )}
+                </div>
+                <div className="max-h-60 overflow-y-auto p-1.5 space-y-0.5">
+                  {filteredSoftSkillsOpcoes.map((skNome) => {
+                    const active = selectedSoftSkills.includes(skNome);
+                    return (
+                      <button
+                        key={skNome}
+                        type="button"
+                        onClick={() => toggleSoftSkill(skNome)}
+                        className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs transition-colors ${
+                          active
+                            ? "bg-sky-50 dark:bg-sky-950/50 font-bold text-[#0284C7] dark:text-sky-300"
+                            : "text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
+                        }`}
+                      >
+                        <span className="truncate">{skNome}</span>
+                        {active && (
+                          <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[#0284C7]" />
+                        )}
+                      </button>
+                    );
+                  })}
+                  {filteredSoftSkillsOpcoes.length === 0 && (
+                    <div className="py-4 text-center text-xs text-slate-400">
+                      Nenhuma soft skill encontrada.
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Pills ativas (exibidas apenas quando houver Soft Skills selecionadas) */}
+        {selectedSoftSkills.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-slate-100 dark:border-slate-800">
+            <span className="text-[10.5px] font-bold uppercase tracking-wider text-slate-400 mr-1">
+              Ativas:
+            </span>
+            {selectedSoftSkills.map((sk) => (
+              <span
+                key={sk}
+                className="inline-flex items-center gap-1 rounded-full border border-sky-200 dark:border-sky-800/60 bg-sky-50 dark:bg-sky-950/40 px-2.5 py-0.5 text-[11px] font-semibold text-[#0284C7] dark:text-sky-300"
+              >
+                <span>{sk}</span>
+                <button
+                  type="button"
+                  onClick={() => toggleSoftSkill(sk)}
+                  aria-label={`Remover ${sk}`}
+                  className="hover:text-sky-900 dark:hover:text-white"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* 4 KPI CARDS COMPACTOS E ANIMADOS (NumberTicker — Mobile-First) */}
+      <BlurFade delay={0.02}>
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <div className="rounded-xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-[#0d111d] px-4 py-3 shadow-2xs">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[10.5px] font-bold uppercase tracking-wider text-slate-400 truncate">
+                Total de Talentos
+              </span>
+              <Users className="h-3.5 w-3.5 text-[#0284C7] shrink-0" />
             </div>
-            <div className="flex flex-wrap gap-2">
-              {SOFT_SKILLS_OPCOES.map((skNome) => {
-                const active = selectedSoftSkills.includes(skNome);
-                return (
-                  <button
-                    key={skNome}
-                    onClick={() => toggleSoftSkill(skNome)}
-                    className={`flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition-all ${
-                      active
-                        ? "border-[#ea580c] bg-[#ea580c] text-white shadow-2xs"
-                        : "border-slate-200 bg-slate-50 text-slate-600 hover:border-[#18345B]/40 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300"
-                    }`}
-                  >
-                    {active && <CheckCircle2 className="h-3 w-3" />}
-                    {skNome}
-                  </button>
-                );
-              })}
+            <div className="mt-1 flex items-baseline gap-2">
+              <span className="text-xl sm:text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white">
+                <NumberTicker value={kpis.total} />
+              </span>
+              <span className="hidden sm:inline text-[11px] font-medium text-slate-400">
+                de {talentos.length}
+              </span>
             </div>
           </div>
-        </CardContent>
-      </Card>
 
-      {/* 4 KPI CARDS */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {[
-          {
-            label: "Total de Talentos",
-            value: String(kpis.total),
-            sub: `De ${talentos.length} cadastrados na base`,
-            color: "#ea580c",
-            icon: Users,
-          },
-          {
-            label: "Perfil Dominante",
-            value: kpis.topPerfil,
-            sub: "Maior incidência no recorte atual",
-            color: "#18345B",
-            icon: Award,
-          },
-          {
-            label: "Cobertura de IA",
-            value: `${kpis.pctIA}%`,
-            sub: "Pareceres executivos Gemini 2.5",
-            color: "#10b981",
-            icon: Sparkles,
-          },
-          {
-            label: "Departamentos Ativos",
-            value: String(kpis.gruposUnicos),
-            sub: "Áreas mapeadas no filtro",
-            color: "#2563EB",
-            icon: Layers,
-          },
-        ].map((item) => {
-          const Icon = item.icon;
-          return (
-            <Card key={item.label} className="relative overflow-hidden p-5">
-              <div
-                className="absolute left-0 top-0 h-full w-1"
-                style={{ backgroundColor: item.color }}
+          <div className="rounded-xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-[#0d111d] px-4 py-3 shadow-2xs">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[10.5px] font-bold uppercase tracking-wider text-slate-400 truncate">
+                Perfil Dominante
+              </span>
+              <Award className="h-3.5 w-3.5 text-[#0B0F19] dark:text-slate-300 shrink-0" />
+            </div>
+            <div className="mt-1 flex items-baseline gap-2 min-w-0">
+              <span className="text-lg sm:text-xl font-extrabold tracking-tight text-slate-900 dark:text-white truncate">
+                {kpis.topPerfil}
+              </span>
+              <span className="text-xs font-bold text-[#0284C7] shrink-0">
+                <NumberTicker value={kpis.topPerfilPct} suffix="%" />
+              </span>
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-[#0d111d] px-4 py-3 shadow-2xs">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[10.5px] font-bold uppercase tracking-wider text-slate-400 truncate">
+                Força Dominante
+              </span>
+              <Sparkles
+                className="h-3.5 w-3.5 shrink-0"
+                style={{ color: kpis.topKanColor }}
               />
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-                  {item.label}
-                </span>
-                <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-100 dark:bg-slate-800">
-                  <Icon className="h-4 w-4" style={{ color: item.color }} />
-                </div>
-              </div>
-              <div className="mt-2 text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white">
-                {item.value}
-              </div>
-              <p className="mt-1 text-[11px] text-slate-400">{item.sub}</p>
-            </Card>
-          );
-        })}
+            </div>
+            <div className="mt-1 flex items-baseline gap-2 min-w-0">
+              <span className="text-lg sm:text-xl font-extrabold tracking-tight text-slate-900 dark:text-white truncate">
+                {kpis.topKanNome}
+              </span>
+              <span
+                className="text-xs font-bold shrink-0"
+                style={{ color: kpis.topKanColor }}
+              >
+                <NumberTicker value={kpis.topKanPct} suffix="%" />
+              </span>
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-[#0d111d] px-4 py-3 shadow-2xs">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[10.5px] font-bold uppercase tracking-wider text-slate-400 truncate">
+                Departamentos Ativos
+              </span>
+              <Layers className="h-3.5 w-3.5 text-[#10B981] shrink-0" />
+            </div>
+            <div className="mt-1 flex items-baseline gap-2">
+              <span className="text-xl sm:text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white">
+                <NumberTicker value={kpis.gruposUnicos} />
+              </span>
+              <span className="hidden sm:inline text-[11px] font-medium text-slate-400">
+                áreas no recorte
+              </span>
+            </div>
+          </div>
+        </div>
+      </BlurFade>
+
+      {/* DESTAQUES EXECUTIVOS DARK (#0B0F19): ARC GAUGE KAN + ANIMATED BEAM (KAN -> TOP SOFT SKILLS) */}
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+        <BlurFade delay={0.08} className="lg:col-span-5">
+          <MagicCard className="p-5 h-full flex flex-col justify-between">
+            <div className="mb-3">
+              <h3 className="text-sm font-bold text-white">
+                Distribuição por Força Primordial KAN
+              </h3>
+              <p className="text-[11px] text-slate-400">
+                Equilíbrio entre Criação (3), Movimento (6) e Finalidade (9)
+              </p>
+            </div>
+            <KanArcGauge
+              criacao={kpis.kanCounts.criacao}
+              movimento={kpis.kanCounts.movimento}
+              finalidade={kpis.kanCounts.finalidade}
+            />
+          </MagicCard>
+        </BlurFade>
+
+        <BlurFade delay={0.14} className="lg:col-span-7">
+          <KanAnimatedBeamCard
+            kanCounts={kpis.kanCounts}
+            topSkills={kpis.topSoftSkills}
+          />
+        </BlurFade>
       </div>
 
-      {/* ROW 1 OF CHARTS: PERFIS COMPORTAMENTAIS & DISTRIBUIÇÃO KAN */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        <Card className="lg:col-span-7">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-base">
-              1. Distribuição de Perfis Comportamentais
-            </CardTitle>
-            <CardDescription className="text-xs">
-              Incidência dos 7 perfis metodológicos nos talentos filtrados
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="h-[250px] w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart
-                  data={chartPerfisData}
-                  layout="vertical"
-                  margin={{ top: 5, right: 20, left: 20, bottom: 5 }}
-                >
-                  <CartesianGrid
-                    strokeDasharray="3 3"
-                    horizontal={false}
-                    stroke="rgba(148,163,184,0.18)"
-                  />
-                  <XAxis
-                    type="number"
-                    allowDecimals={false}
-                    tick={{ fontSize: 11, fill: "#64748b" }}
-                  />
-                  <YAxis
-                    dataKey="name"
-                    type="category"
-                    width={95}
-                    tick={{ fontSize: 11, fill: "#64748b", fontWeight: 600 }}
-                  />
-                  <RechartsTooltip
-                    contentStyle={{
-                      borderRadius: "12px",
-                      fontSize: "12px",
-                    }}
-                  />
-                  <Bar
-                    dataKey="Quantidade"
-                    fill="#ea580c"
-                    radius={[0, 6, 6, 0]}
-                    barSize={22}
-                  />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card className="lg:col-span-5">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-base">
-              2. Distribuição por Força Primordial KAN
-            </CardTitle>
-            <CardDescription className="text-xs">
-              Equilíbrio entre Criação (3), Movimento (6) e Finalidade (9)
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="flex flex-col items-center justify-center">
-            <div className="h-[200px] w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie
-                    data={chartKanData}
-                    cx="50%"
-                    cy="50%"
-                    innerRadius={52}
-                    outerRadius={80}
-                    paddingAngle={4}
-                    dataKey="value"
+      {/* ROW 1 DE GRÁFICOS ANALÍTICOS (BlurFade em cascata) */}
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+        <BlurFade delay={0.2} className="lg:col-span-6">
+          <Card className="h-full">
+            <CardHeader className="pb-2">
+              <CardTitle className="text-sm font-bold">
+                1. Distribuição de Perfis Comportamentais
+              </CardTitle>
+              <CardDescription className="text-xs">
+                Incidência dos 7 perfis metodológicos nos talentos filtrados
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <div className="h-[240px] w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart
+                    data={chartPerfisData}
+                    layout="vertical"
+                    margin={{ top: 5, right: 20, left: 10, bottom: 5 }}
                   >
-                    {chartKanData.map((entry, index) => (
-                      <Cell
-                        key={`cell-${entry.name}`}
-                        fill={
-                          entry.name === "CRIAÇÃO"
-                            ? "#18345B"
-                            : entry.name === "MOVIMENTO"
-                            ? "#ea580c"
-                            : "#10b981"
-                        }
-                      />
-                    ))}
-                  </Pie>
-                  <RechartsTooltip
-                    contentStyle={{
-                      borderRadius: "12px",
-                      fontSize: "12px",
-                    }}
-                  />
-                </PieChart>
-              </ResponsiveContainer>
-            </div>
-            <div className="flex flex-wrap justify-center gap-4 pt-2 text-xs">
-              {chartKanData.map((item) => (
-                <div key={item.name} className="flex items-center gap-1.5">
-                  <span
-                    className="h-3 w-3 rounded-full"
-                    style={{
-                      backgroundColor:
-                        item.name === "CRIAÇÃO"
-                          ? "#18345B"
-                          : item.name === "MOVIMENTO"
-                          ? "#ea580c"
-                          : "#10b981",
-                    }}
-                  />
-                  <span className="font-semibold">{item.name}:</span>
-                  <span className="text-slate-500">{item.value}</span>
-                </div>
-              ))}
-            </div>
-          </CardContent>
-        </Card>
+                    <CartesianGrid
+                      strokeDasharray="3 3"
+                      horizontal={false}
+                      stroke="rgba(148,163,184,0.18)"
+                    />
+                    <XAxis
+                      type="number"
+                      allowDecimals={false}
+                      tick={{ fontSize: 11, fill: "#64748b" }}
+                    />
+                    <YAxis
+                      dataKey="name"
+                      type="category"
+                      width={92}
+                      interval={0}
+                      tick={{ fontSize: 11, fill: "#64748b", fontWeight: 600 }}
+                    />
+                    <RechartsTooltip
+                      contentStyle={{
+                        borderRadius: "12px",
+                        fontSize: "12px",
+                      }}
+                    />
+                    <Bar
+                      dataKey="Quantidade"
+                      fill="#0284C7"
+                      radius={[0, 6, 6, 0]}
+                      barSize={20}
+                    />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            </CardContent>
+          </Card>
+        </BlurFade>
+
+        <BlurFade delay={0.26} className="lg:col-span-6">
+          <Card className="h-full">
+            <CardHeader className="pb-2">
+              <CardTitle className="text-sm font-bold">
+                2. Distribuição de Qualidades de Suporte
+              </CardTitle>
+              <CardDescription className="text-xs">
+                Competências de sustentação operacional mapeadas na equipe
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <div className="h-[240px] w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart
+                    data={chartQualidadesData}
+                    margin={{ top: 10, right: 10, left: -20, bottom: 25 }}
+                  >
+                    <CartesianGrid
+                      strokeDasharray="3 3"
+                      vertical={false}
+                      stroke="rgba(148,163,184,0.18)"
+                    />
+                    <XAxis
+                      dataKey="name"
+                      tick={{ fontSize: 10, fill: "#64748b" }}
+                      angle={-20}
+                      textAnchor="end"
+                      interval={0}
+                    />
+                    <YAxis
+                      allowDecimals={false}
+                      tick={{ fontSize: 11, fill: "#64748b" }}
+                    />
+                    <RechartsTooltip
+                      contentStyle={{
+                        borderRadius: "12px",
+                        fontSize: "12px",
+                      }}
+                    />
+                    <Bar
+                      dataKey="Quantidade"
+                      fill="#0B0F19"
+                      radius={[6, 6, 0, 0]}
+                      barSize={26}
+                    />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            </CardContent>
+          </Card>
+        </BlurFade>
       </div>
 
-      {/* ROW 2 OF CHARTS: QUALIDADES DE SUPORTE, CATEGORIAS & GERAÇÕES ETÁRIAS */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        <Card className="lg:col-span-6">
+      {/* ROW 2: DEMOGRAFIA POR GERAÇÕES ETÁRIAS (interval={0} — TODOS OS RÓTULOS VISÍVEIS) & CATEGORIAS */}
+      <BlurFade delay={0.32}>
+        <Card>
           <CardHeader className="pb-2">
-            <CardTitle className="text-base">
-              3. Distribuição de Qualidades de Suporte
+            <CardTitle className="text-sm font-bold">
+              3. Demografia por Gerações Etárias &amp; Categorias Comportamentais
             </CardTitle>
             <CardDescription className="text-xs">
-              Competências de sustentação operacional mapeadas na equipe
+              Pirâmide geracional completa (todas as faixas visíveis) e distribuição de categorias no recorte
             </CardDescription>
           </CardHeader>
-          <CardContent>
-            <div className="h-[240px] w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart
-                  data={chartQualidadesData}
-                  margin={{ top: 10, right: 10, left: -20, bottom: 25 }}
-                >
-                  <CartesianGrid
-                    strokeDasharray="3 3"
-                    vertical={false}
-                    stroke="rgba(148,163,184,0.18)"
-                  />
-                  <XAxis
-                    dataKey="name"
-                    tick={{ fontSize: 10, fill: "#64748b" }}
-                    angle={-20}
-                    textAnchor="end"
-                    interval={0}
-                  />
-                  <YAxis
-                    allowDecimals={false}
-                    tick={{ fontSize: 11, fill: "#64748b" }}
-                  />
-                  <RechartsTooltip
-                    contentStyle={{
-                      borderRadius: "12px",
-                      fontSize: "12px",
-                    }}
-                  />
-                  <Bar
-                    dataKey="Quantidade"
-                    fill="#2563EB"
-                    radius={[6, 6, 0, 0]}
-                    barSize={28}
-                  />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card className="lg:col-span-6">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-base">
-              4. Demografia por Gerações Etárias & Categorias
-            </CardTitle>
-            <CardDescription className="text-xs">
-              Pirâmide geracional calculada a partir das datas de nascimento
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="h-[140px] w-full">
+          <CardContent className="grid grid-cols-1 gap-5 lg:grid-cols-12 items-start">
+            <div className="lg:col-span-7 h-[195px] w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart
                   data={chartGeracoesData}
                   layout="vertical"
-                  margin={{ top: 5, right: 20, left: 40, bottom: 5 }}
+                  margin={{ top: 5, right: 24, left: 10, bottom: 5 }}
                 >
                   <CartesianGrid
                     strokeDasharray="3 3"
@@ -695,7 +819,8 @@ export function PeopleAnalyticsView({
                   <YAxis
                     dataKey="name"
                     type="category"
-                    width={130}
+                    width={145}
+                    interval={0}
                     tick={{ fontSize: 11, fill: "#64748b", fontWeight: 600 }}
                   />
                   <RechartsTooltip
@@ -706,7 +831,7 @@ export function PeopleAnalyticsView({
                   />
                   <Bar
                     dataKey="Quantidade"
-                    fill="#06b6d4"
+                    fill="#10B981"
                     radius={[0, 6, 6, 0]}
                     barSize={20}
                   />
@@ -714,7 +839,7 @@ export function PeopleAnalyticsView({
               </ResponsiveContainer>
             </div>
 
-            <div className="border-t border-slate-100 pt-3 dark:border-slate-800">
+            <div className="lg:col-span-5 lg:border-l lg:border-slate-100 lg:pl-5 dark:lg:border-slate-800">
               <div className="mb-2 text-xs font-bold text-slate-600 dark:text-slate-300">
                 Top Categorias Comportamentais Mapeadas:
               </div>
@@ -739,7 +864,7 @@ export function PeopleAnalyticsView({
             </div>
           </CardContent>
         </Card>
-      </div>
+      </BlurFade>
 
       {/* ANALYTICAL TABLE OF TALENTS (`Tabela Analítica de Talentos`) */}
       <Card>
