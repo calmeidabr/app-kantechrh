@@ -41,7 +41,23 @@ import {
   KanArcGauge,
   KanAnimatedBeamCard,
 } from "@/components/magic-ui";
-import { TalentoProfile, SOFT_SKILLS_OPCOES } from "@/lib/mock-data";
+import {
+  TalentoProfile,
+  SOFT_SKILLS_OPCOES,
+  getScoresEixos,
+} from "@/lib/mock-data";
+
+const EIXOS_COMPORTAMENTAIS_LISTA = [
+  "Liderança",
+  "Relacionamento",
+  "Criação",
+  "Organização",
+  "Flexibilidade",
+  "Comunicação",
+  "Análise",
+  "Resultado",
+  "Empatia",
+] as const;
 
 interface PeopleAnalyticsViewProps {
   talentos: TalentoProfile[];
@@ -295,17 +311,26 @@ export function PeopleAnalyticsView({
       .sort((a, b) => b.value - a.value);
   }, [filteredTalentos]);
 
-  // Chart 3: Distribuição de Qualidades de Suporte
-  const chartQualidadesData = useMemo(() => {
+  // Chart 2: Eixos Comportamentais x vezes que são pontuados (score > 0)
+  const chartEixosData = useMemo(() => {
     const counts: Record<string, number> = {};
+    EIXOS_COMPORTAMENTAIS_LISTA.forEach((e) => {
+      counts[e] = 0;
+    });
     filteredTalentos.forEach((t) => {
-      t.qualidades_lista.forEach((q) => {
-        counts[q] = (counts[q] || 0) + 1;
+      const scores =
+        t.scores_eixos && Object.keys(t.scores_eixos).length > 0
+          ? t.scores_eixos
+          : getScoresEixos(t);
+      EIXOS_COMPORTAMENTAIS_LISTA.forEach((eixo) => {
+        if ((Number(scores[eixo]) || 0) > 0) {
+          counts[eixo] = (counts[eixo] || 0) + 1;
+        }
       });
     });
     return Object.entries(counts)
-      .map(([name, Quantidade]) => ({ name, Quantidade }))
-      .sort((a, b) => b.Quantidade - a.Quantidade);
+      .map(([name, Pontuacoes]) => ({ name, Pontuacoes }))
+      .sort((a, b) => b.Pontuacoes - a.Pontuacoes);
   }, [filteredTalentos]);
 
   // Chart 4: Distribuição por KAN (Criação, Movimento, Finalidade)
@@ -650,15 +675,15 @@ export function PeopleAnalyticsView({
         </div>
       </BlurFade>
 
-      {/* DESTAQUES EXECUTIVOS DARK (#0B0F19): ARC GAUGE KAN + ANIMATED BEAM (KAN -> TOP SOFT SKILLS) */}
+      {/* DESTAQUES EXECUTIVOS (CLARO NO MODO CLARO / DARK #0B0F19 NO MODO ESCURO): ARC GAUGE KAN + ANIMATED BEAM */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
         <BlurFade delay={0.08} className="lg:col-span-5">
           <MagicCard className="p-5 h-full flex flex-col justify-between">
             <div className="mb-3">
-              <h3 className="text-sm font-bold text-white">
+              <h3 className="text-sm font-bold text-slate-900 dark:text-white">
                 Distribuição por Força Primordial KAN
               </h3>
-              <p className="text-[11px] text-slate-400">
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
                 Equilíbrio entre Criação (3), Movimento (6) e Finalidade (9)
               </p>
             </div>
@@ -738,17 +763,17 @@ export function PeopleAnalyticsView({
           <Card className="h-full">
             <CardHeader className="pb-2">
               <CardTitle className="text-sm font-bold">
-                2. Distribuição de Qualidades de Suporte
+                2. Eixos Comportamentais
               </CardTitle>
               <CardDescription className="text-xs">
-                Competências de sustentação operacional mapeadas na equipe
+                Frequência de pontuação de cada eixo comportamental nos talentos filtrados
               </CardDescription>
             </CardHeader>
             <CardContent>
               <div className="h-[240px] w-full">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart
-                    data={chartQualidadesData}
+                    data={chartEixosData}
                     margin={{ top: 10, right: 10, left: -20, bottom: 25 }}
                   >
                     <CartesianGrid
@@ -774,8 +799,9 @@ export function PeopleAnalyticsView({
                       }}
                     />
                     <Bar
-                      dataKey="Quantidade"
-                      fill="#0B0F19"
+                      dataKey="Pontuacoes"
+                      name="Vezes pontuado"
+                      fill="#F59E0B"
                       radius={[6, 6, 0, 0]}
                       barSize={26}
                     />

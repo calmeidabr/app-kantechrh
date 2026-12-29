@@ -140,7 +140,7 @@ export function BorderBeam({
 export function MagicCard({
   children,
   className = "",
-  spotlightColor = "rgba(0, 240, 255, 0.12)",
+  spotlightColor = "rgba(2, 132, 199, 0.10)",
   withBorderBeam = true,
 }: {
   children: React.ReactNode;
@@ -170,7 +170,7 @@ export function MagicCard({
       ref={cardRef}
       onMouseMove={handleMouseMove}
       onMouseLeave={() => setSpot((s) => ({ ...s, active: false }))}
-      className={`relative overflow-hidden rounded-2xl border border-slate-800/90 bg-[#0B0F19] text-white shadow-lg ${className}`}
+      className={`relative overflow-hidden rounded-2xl border border-slate-200/90 bg-white text-slate-900 shadow-xs dark:border-slate-800/90 dark:bg-[#0B0F19] dark:text-white dark:shadow-lg ${className}`}
     >
       {withBorderBeam && <BorderBeam />}
       <div
@@ -286,7 +286,7 @@ export function KanArcGauge({
 
         {/* Centro do Arc Gauge */}
         <div className="pointer-events-none absolute inset-x-0 bottom-1 flex flex-col items-center text-center">
-          <span className="text-[10px] font-bold uppercase tracking-widest text-slate-400">
+          <span className="text-[10px] font-bold uppercase tracking-widest text-slate-500 dark:text-slate-400">
             Força Líder
           </span>
           <span
@@ -295,29 +295,29 @@ export function KanArcGauge({
           >
             {dominant.key}
           </span>
-          <span className="text-2xl font-black text-white leading-none mt-0.5">
+          <span className="text-2xl font-black text-slate-900 dark:text-white leading-none mt-0.5">
             <NumberTicker value={dominant.pct} suffix="%" />
           </span>
         </div>
       </div>
 
       {/* Legenda inferior */}
-      <div className="grid w-full grid-cols-3 gap-2 pt-2 border-t border-slate-800/90">
+      <div className="grid w-full grid-cols-3 gap-2 pt-2 border-t border-slate-200/80 dark:border-slate-800/90">
         {items.map((it) => (
           <div
             key={it.key}
-            className="rounded-lg border border-slate-800 bg-slate-900/60 px-2 py-1.5 text-center"
+            className="rounded-lg border border-slate-200/80 bg-slate-50/80 dark:border-slate-800 dark:bg-slate-900/60 px-2 py-1.5 text-center"
           >
-            <div className="flex items-center justify-center gap-1.5 text-[10px] font-bold uppercase tracking-wide text-slate-300">
+            <div className="flex items-center justify-center gap-1.5 text-[10px] font-bold uppercase tracking-wide text-slate-600 dark:text-slate-300">
               <span
                 className="h-2 w-2 rounded-full shrink-0"
                 style={{ backgroundColor: it.color }}
               />
               <span>{it.key}</span>
             </div>
-            <div className="mt-0.5 text-xs font-extrabold text-white font-mono">
+            <div className="mt-0.5 text-xs font-extrabold text-slate-900 dark:text-white font-mono">
               {it.count}{" "}
-              <span className="text-[10px] font-semibold text-slate-400">
+              <span className="text-[10px] font-semibold text-slate-500 dark:text-slate-400">
                 ({it.pct}%)
               </span>
             </div>
@@ -378,15 +378,15 @@ export function KanAnimatedBeamCard({
 
       <div className="mb-3 flex items-center justify-between gap-2">
         <div>
-          <h3 className="text-sm font-bold text-white">
+          <h3 className="text-sm font-bold text-slate-900 dark:text-white">
             Fluxo Comportamental: Polos KAN → Top Soft Skills
           </h3>
-          <p className="text-[11px] text-slate-400">
+          <p className="text-[11px] text-slate-500 dark:text-slate-400">
             Conexão ao vivo entre as 3 forças primordiais e as competências predominantes no recorte
           </p>
         </div>
-        <span className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-cyan-500/30 bg-cyan-500/10 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#00F0FF]">
-          <span className="h-1.5 w-1.5 rounded-full bg-[#00F0FF] animate-pulse" />
+        <span className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-sky-200 bg-sky-50 text-[#0284C7] dark:border-cyan-500/30 dark:bg-cyan-500/10 dark:text-[#00F0FF] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider">
+          <span className="h-1.5 w-1.5 rounded-full bg-[#0284C7] dark:bg-[#00F0FF] animate-pulse" />
           Live Beam
         </span>
       </div>
@@ -471,11 +471,11 @@ export function KanAnimatedBeamCard({
               onMouseLeave={() => setHoveredKan(null)}
               className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left transition-all ${
                 hoveredKan === p.nome
-                  ? "border-slate-500 bg-slate-800/90 scale-[1.03]"
-                  : "border-slate-800 bg-slate-900/90 hover:border-slate-700"
+                  ? "border-slate-300 bg-slate-100 dark:border-slate-500 dark:bg-slate-800/90 scale-[1.03]"
+                  : "border-slate-200/90 bg-slate-50/90 hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900/90 dark:hover:border-slate-700"
               }`}
             >
-              <span className="flex items-center gap-1.5 text-xs font-bold text-white truncate">
+              <span className="flex items-center gap-1.5 text-xs font-bold text-slate-800 dark:text-white truncate">
                 <span
                   className="h-2.5 w-2.5 rounded-full shrink-0"
                   style={{
@@ -485,7 +485,7 @@ export function KanAnimatedBeamCard({
                 />
                 <span className="truncate">{p.nome}</span>
               </span>
-              <span className="font-mono text-[11px] font-bold text-slate-300 shrink-0">
+              <span className="font-mono text-[11px] font-bold text-slate-600 dark:text-slate-300 shrink-0">
                 {p.count}
               </span>
             </button>
@@ -494,12 +494,12 @@ export function KanAnimatedBeamCard({
 
         {/* Núcleo Central KAN */}
         <div className="col-span-3 sm:col-span-4 z-10 flex items-center justify-center">
-          <div className="relative flex h-16 w-16 items-center justify-center rounded-2xl border border-cyan-500/40 bg-slate-950 shadow-[0_0_28px_rgba(0,240,255,0.2)]">
+          <div className="relative flex h-16 w-16 items-center justify-center rounded-2xl border border-sky-200 bg-white shadow-[0_0_24px_rgba(2,132,199,0.14)] dark:border-cyan-500/40 dark:bg-slate-950 dark:shadow-[0_0_28px_rgba(0,240,255,0.2)]">
             <div className="text-center">
-              <div className="text-[9px] font-bold uppercase tracking-widest text-cyan-400">
+              <div className="text-[9px] font-bold uppercase tracking-widest text-[#0284C7] dark:text-cyan-400">
                 Motor
               </div>
-              <div className="text-sm font-black tracking-tight text-white">
+              <div className="text-sm font-black tracking-tight text-slate-900 dark:text-white">
                 KAN
               </div>
             </div>
@@ -511,12 +511,12 @@ export function KanAnimatedBeamCard({
           {skillsList.map((sk) => (
             <div
               key={sk.nome}
-              className="flex items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-900/90 px-2.5 py-1.5 text-[11px]"
+              className="flex items-center justify-between gap-2 rounded-lg border border-slate-200/90 bg-slate-50/90 dark:border-slate-800 dark:bg-slate-900/90 px-2.5 py-1.5 text-[11px]"
             >
-              <span className="truncate font-semibold text-slate-200" title={sk.nome}>
+              <span className="truncate font-semibold text-slate-700 dark:text-slate-200" title={sk.nome}>
                 {sk.nome}
               </span>
-              <span className="shrink-0 rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#00F0FF]">
+              <span className="shrink-0 rounded bg-sky-50 text-[#0284C7] dark:bg-slate-800 dark:text-[#00F0FF] px-1.5 py-0.5 font-mono text-[10px] font-bold">
                 {sk.count}
               </span>
             </div>
