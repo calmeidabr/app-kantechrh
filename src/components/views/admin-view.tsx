@@ -24,6 +24,7 @@ import {
   Triangle,
   KeyRound,
   ChevronDown,
+  Sparkles,
 } from "lucide-react";
 import {
   Card,
@@ -47,6 +48,7 @@ import { getKanScaleTier } from "@/lib/kan-scale";
 import { KanTrianglesSvg } from "@/components/kan-triangles-svg";
 import { DiagnosticoAmpliadoView } from "@/components/views/diagnostico-ampliado-view";
 import { AdminTabelasEditor } from "@/components/views/admin-tabelas-editor";
+import { AdminHomeBannersPanel } from "@/components/views/admin-home-banners-panel";
 
 interface PainelControleViewProps {
   talentos: TalentoProfile[];
@@ -62,6 +64,7 @@ export type AdminTabId =
   | "tabelas"
   | "estudos"
   | "usuarios_saas"
+  | "curadoria_home"
   | "soft_skills_banners";
 
 interface OfficialSaasPlanInfo {
@@ -884,6 +887,11 @@ export function PainelControleView({
       id: "usuarios_saas",
       label: "Usuários, Empresas & Planos",
       icon: Building2,
+    },
+    {
+      id: "curadoria_home",
+      label: "Curadoria & Banner Home",
+      icon: Sparkles,
     },
     {
       id: "soft_skills_banners",
@@ -4523,6 +4531,9 @@ export function PainelControleView({
           </Card>
         </div>
       )}
+
+      {/* TAB: CURADORIA & BANNER ROTATIVO DA HOME */}
+      {activeTab === "curadoria_home" && <AdminHomeBannersPanel />}
     </div>
   );
 }

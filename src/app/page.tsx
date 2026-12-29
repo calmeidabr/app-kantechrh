@@ -36,6 +36,7 @@ import {
   Menu,
   LogOut,
   Lock,
+  ArrowUpRight,
 } from "lucide-react";
 import {
   BarChart,
@@ -88,6 +89,7 @@ import {
   ProcessoSeletivoView,
 } from "@/components/views/processos-seletivos-view";
 import { PainelControleView } from "@/components/views/admin-view";
+import { HomeEditorialBanner } from "@/components/home-editorial-banner";
 import { OrganogramaView } from "@/components/views/organograma-view";
 import { PeopleAnalyticsView } from "@/components/views/analytics-view";
 import { DiagnosticoAmpliadoView } from "@/components/views/diagnostico-ampliado-view";
@@ -257,6 +259,9 @@ export default function KantechApp() {
   const [sidebarQuery, setSidebarQuery] = useState("");
   const [departmentFilter, setDepartmentFilter] = useState("Todos");
   const [homeTalentosVisibleCount, setHomeTalentosVisibleCount] = useState(10);
+  const [homeUltimosTab, setHomeUltimosTab] = useState<
+    "talentos" | "equipes" | "processos"
+  >("talentos");
   const [selectedTalento, setSelectedTalento] = useState<
     TalentoProfile | undefined
   >(undefined);
@@ -1422,7 +1427,7 @@ export default function KantechApp() {
               className="hidden lg:flex items-center gap-2 rounded-full border border-slate-200/80 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/80 px-2.5 py-1 text-[10px] font-medium text-slate-600 dark:text-slate-300"
               title="Status da plataforma"
             >
-              <span className="flex items-center gap-1">
+              <span className="flex items-center gap-1.5" title={`Plataforma Online (${talentos.length} perfis)`}>
                 <span
                   className={`h-1.5 w-1.5 rounded-full ${
                     bffStatus.supabase === "online" &&
@@ -1431,7 +1436,7 @@ export default function KantechApp() {
                       : "bg-amber-500"
                   }`}
                 />
-                Plataforma Online ({talentos.length} perfis)
+                Online
               </span>
             </div>
 
@@ -1502,76 +1507,120 @@ export default function KantechApp() {
         ==================================================================== */}
         <main className="flex-1 overflow-y-auto p-4 md:p-6">
           <div className="mx-auto max-w-[1440px] space-y-6">
-            {/* VIEW 1: HOME (Shadcn UI Kit HR Dashboard) */}
+            {/* VIEW 1: HOME (HR Overview Executivo Compacto) */}
             {activeRoute === "Home" && (
               <>
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                  <KpiMetricCard
-                    title="Perfis Mapeados"
-                    value={String(talentos.length)}
-                    trend="+14.2% este mês"
-                    subtitle="Base ativa de talentos"
-                    accentColor="#18345B"
-                    icon={
-                      <Users className="h-4 w-4 text-[#18345B] dark:text-[#60A5FA]" />
-                    }
-                  />
-                  <KpiMetricCard
-                    title="Equipes Cadastradas"
-                    value={String(equipes.length)}
-                    trend="88.4% Harmonia Média"
-                    subtitle="Triângulos de Equipe"
-                    accentColor="#ea580c"
-                    icon={<Compass className="h-4 w-4 text-[#ea580c]" />}
-                  />
-                  <KpiMetricCard
-                    title="Processos Seletivos"
-                    value={`${vagas.length} Ativos`}
-                    trend="94% Fit Cultural"
-                    subtitle="Aderência comportamental"
-                    accentColor="#10b981"
-                    icon={<UserCheck className="h-4 w-4 text-emerald-600" />}
-                  />
-                  <KpiMetricCard
-                    title="Motor de Cálculo & IA"
-                    value="Online"
-                    trend="Inteligência Comportamental"
-                    subtitle="Processamento em Tempo Real"
-                    accentColor="#2563EB"
-                    icon={<BrainCircuit className="h-4 w-4 text-[#2563EB]" />}
-                  />
+                {/* 3 KPIs Superiores Compactos e Clicáveis (Mobile-First) */}
+                <div className="grid grid-cols-3 gap-2.5 sm:gap-4">
+                  <button
+                    type="button"
+                    onClick={() => navigateTo("Talentos")}
+                    className="group relative flex flex-col justify-between rounded-xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-[#0d111d] p-3 sm:px-4.5 sm:py-3.5 text-left shadow-2xs hover:border-[#0B0F19]/40 dark:hover:border-slate-600 transition-all"
+                  >
+                    <div className="flex items-center justify-between gap-1.5">
+                      <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">
+                        <span className="sm:hidden">Perfis</span>
+                        <span className="hidden sm:inline">Perfis Mapeados</span>
+                      </span>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <Users className="h-3.5 w-3.5 text-[#0B0F19] dark:text-sky-400" />
+                        <ArrowUpRight className="hidden sm:inline h-3.5 w-3.5 text-slate-300 group-hover:text-slate-700 dark:group-hover:text-white transition-colors" />
+                      </div>
+                    </div>
+                    <div className="mt-1.5 flex items-baseline gap-2 flex-wrap">
+                      <span className="text-xl sm:text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white">
+                        {talentos.length}
+                      </span>
+                      <span className="hidden sm:inline text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
+                        +14.2% mês
+                      </span>
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => navigateTo("Equipes")}
+                    className="group relative flex flex-col justify-between rounded-xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-[#0d111d] p-3 sm:px-4.5 sm:py-3.5 text-left shadow-2xs hover:border-[#ea580c]/50 transition-all"
+                  >
+                    <div className="flex items-center justify-between gap-1.5">
+                      <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">
+                        <span className="sm:hidden">Equipes</span>
+                        <span className="hidden sm:inline">Equipes Cadastradas</span>
+                      </span>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <Compass className="h-3.5 w-3.5 text-[#ea580c]" />
+                        <ArrowUpRight className="hidden sm:inline h-3.5 w-3.5 text-slate-300 group-hover:text-[#ea580c] transition-colors" />
+                      </div>
+                    </div>
+                    <div className="mt-1.5 flex items-baseline gap-2 flex-wrap">
+                      <span className="text-xl sm:text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white">
+                        {equipes.length}
+                      </span>
+                      <span className="hidden sm:inline text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                        Triângulos &amp; Harmonia
+                      </span>
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => navigateTo("Processo seletivo")}
+                    className="group relative flex flex-col justify-between rounded-xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-[#0d111d] p-3 sm:px-4.5 sm:py-3.5 text-left shadow-2xs hover:border-emerald-500/50 transition-all"
+                  >
+                    <div className="flex items-center justify-between gap-1.5">
+                      <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">
+                        <span className="sm:hidden">Processos</span>
+                        <span className="hidden sm:inline">Processos Seletivos</span>
+                      </span>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <UserCheck className="h-3.5 w-3.5 text-emerald-600" />
+                        <ArrowUpRight className="hidden sm:inline h-3.5 w-3.5 text-slate-300 group-hover:text-emerald-600 transition-colors" />
+                      </div>
+                    </div>
+                    <div className="mt-1.5 flex items-baseline gap-2 flex-wrap">
+                      <span className="text-xl sm:text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white">
+                        {vagas.filter((v) => !v.candidato_selecionado).length}
+                        <span className="hidden sm:inline text-sm font-bold text-slate-500 ml-1">
+                          Ativos
+                        </span>
+                      </span>
+                      <span className="hidden sm:inline text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
+                        94% Fit
+                      </span>
+                    </div>
+                  </button>
                 </div>
 
-                <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
-                  {/* LEFT 8 COLUMNS */}
-                  <div className="xl:col-span-8 space-y-6 min-w-0">
+                <div className="grid grid-cols-1 gap-5 xl:grid-cols-12 items-start">
+                  {/* LEFT 8 COLUMNS: Gráfico Perfis e Categorias */}
+                  <div className="xl:col-span-8 min-w-0">
                     <Card>
                       <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between pb-2">
                         <div>
-                          <CardTitle className="text-lg font-bold text-slate-900 dark:text-white">
+                          <CardTitle className="text-base sm:text-lg font-bold text-slate-900 dark:text-white">
                             Perfis e Categorias
                           </CardTitle>
                           <CardDescription className="text-xs text-slate-500 dark:text-slate-400">
-                            Talentos cadastrados na base - <span className="font-semibold text-slate-700 dark:text-slate-300">MundoKAN</span>
+                            Talentos cadastrados na base — <span className="font-semibold text-slate-700 dark:text-slate-300">MundoKAN</span>
                           </CardDescription>
                         </div>
                         <div className="flex flex-wrap items-center gap-3 text-xs">
                           <span className="flex items-center gap-1.5 text-slate-600 dark:text-slate-400">
-                            <span className="h-2.5 w-2.5 rounded-xs bg-[#e2e8f0] dark:bg-slate-700" />
+                            <span className="h-2.5 w-2.5 rounded-xs bg-[#E2E8F0] dark:bg-slate-700" />
                             Categoria Base
                           </span>
                           <span className="flex items-center gap-1.5 text-slate-600 dark:text-slate-400">
-                            <span className="h-2.5 w-2.5 rounded-xs bg-[#18345B] dark:bg-[#1D4ED8]" />
+                            <span className="h-2.5 w-2.5 rounded-xs bg-[#0B0F19] dark:bg-slate-400" />
                             Categoria Intermediária
                           </span>
                           <span className="flex items-center gap-1.5 text-slate-600 dark:text-slate-400">
-                            <span className="h-2.5 w-2.5 rounded-xs bg-[#ea580c]" />
+                            <span className="h-2.5 w-2.5 rounded-xs bg-[#0284C7]" />
                             Categoria Destaque
                           </span>
                         </div>
                       </CardHeader>
                       <CardContent className="pt-4">
-                        <div className="h-[250px] sm:h-[270px] w-full">
+                        <div className="h-[300px] sm:h-[380px] w-full">
                           <ResponsiveContainer width="100%" height="100%">
                             <BarChart
                               data={chartPerfisCategorias}
@@ -1602,7 +1651,7 @@ export default function KantechApp() {
                                 tick={{ fontSize: 12, fill: "#64748b" }}
                               />
                               <RechartsTooltip
-                                cursor={{ fill: "rgba(24, 52, 91, 0.04)" }}
+                                cursor={{ fill: "rgba(11, 15, 25, 0.04)" }}
                                 content={({ active, payload }) => {
                                   if (!active || !payload || !payload.length) return null;
                                   const d = payload[0].payload;
@@ -1613,15 +1662,15 @@ export default function KantechApp() {
                                       </div>
                                       <div className="text-[11px] text-slate-600 dark:text-slate-300">
                                         <div className="flex justify-between items-center py-0.5">
-                                          <span className="flex items-center gap-1 text-[#ea580c] font-medium">
-                                            <span className="h-2 w-2 rounded-full bg-[#ea580c]" />
+                                          <span className="flex items-center gap-1 text-[#0284C7] font-medium">
+                                            <span className="h-2 w-2 rounded-full bg-[#0284C7]" />
                                             {d.cat3Nome}:
                                           </span>
                                           <span className="font-bold text-slate-800 dark:text-slate-100">{d.cat3Val}</span>
                                         </div>
                                         <div className="flex justify-between items-center py-0.5">
-                                          <span className="flex items-center gap-1 text-[#18345B] dark:text-[#60A5FA] font-medium">
-                                            <span className="h-2 w-2 rounded-full bg-[#18345B] dark:bg-[#60A5FA]" />
+                                          <span className="flex items-center gap-1 text-[#0B0F19] dark:text-slate-300 font-medium">
+                                            <span className="h-2 w-2 rounded-full bg-[#0B0F19] dark:bg-slate-400" />
                                             {d.cat2Nome}:
                                           </span>
                                           <span className="font-bold text-slate-800 dark:text-slate-100">{d.cat2Val}</span>
@@ -1642,28 +1691,25 @@ export default function KantechApp() {
                                   );
                                 }}
                               />
-                              {/* Camada 1 (Base): Cinza-azulado */}
                               <Bar
                                 dataKey="cat1Val"
                                 stackId="perfis"
-                                fill="#e2e8f0"
+                                fill="#E2E8F0"
                                 radius={[0, 0, 8, 8]}
                                 className="dark:fill-slate-700"
                                 name="Categoria Base"
                               />
-                              {/* Camada 2 (Meio): Roxo (#18345B) */}
                               <Bar
                                 dataKey="cat2Val"
                                 stackId="perfis"
-                                fill="#18345B"
-                                className="dark:fill-[#6b116b]"
+                                fill="#0B0F19"
+                                className="dark:fill-slate-400"
                                 name="Categoria Intermediária"
                               />
-                              {/* Camada 3 (Topo): Laranja (#ea580c) */}
                               <Bar
                                 dataKey="cat3Val"
                                 stackId="perfis"
-                                fill="#ea580c"
+                                fill="#0284C7"
                                 radius={[8, 8, 0, 0]}
                                 name="Categoria Destaque"
                               />
@@ -1672,398 +1718,167 @@ export default function KantechApp() {
                         </div>
                       </CardContent>
                     </Card>
+                  </div>
 
-                    {/* Talentos Responsive Card (Table on md+, Stacked Cards on mobile) */}
-                    <Card>
-                      <CardHeader className="pb-4">
-                        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                          <CardTitle className="text-base font-semibold">
-                            Todos os Talentos Mapeados
+                  {/* RIGHT 4 COLUMNS: Últimos Cadastros (Abas) + Candidatos por Processo Seletivo */}
+                  <div className="xl:col-span-4 space-y-5">
+                    <Card className="rounded-2xl border-slate-200/80 dark:border-slate-800 shadow-xs">
+                      <CardHeader className="pb-2.5 space-y-2.5">
+                        <div className="flex items-center justify-between">
+                          <CardTitle className="text-sm font-bold text-slate-900 dark:text-white">
+                            Últimos Cadastros
                           </CardTitle>
-                          <div className="grid grid-cols-2 sm:flex items-center gap-2">
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              onClick={() => navigateTo("Talentos")}
-                              className="w-full sm:w-auto"
-                            >
-                              <Plus className="h-3.5 w-3.5 text-[#18345B]" />
-                              Cadastrar Talento
-                            </Button>
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              className="w-full sm:w-auto"
-                            >
-                              <Download className="h-3.5 w-3.5" />
-                              Exportar
-                            </Button>
-                          </div>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              navigateTo(
+                                homeUltimosTab === "talentos"
+                                  ? "Talentos"
+                                  : homeUltimosTab === "equipes"
+                                  ? "Equipes"
+                                  : "Processo seletivo"
+                              )
+                            }
+                            className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-slate-500 hover:text-slate-900 dark:hover:text-white"
+                          >
+                            <span>Ver todos</span>
+                            <ArrowUpRight className="h-3 w-3" />
+                          </button>
                         </div>
 
-                        {/* Search Input and Filter Button: 100% width stacked vertically on mobile, side-by-side on md+ */}
-                        <div className="flex flex-col gap-3 pt-3 md:flex-row md:items-center md:justify-between">
-                          <div className="flex flex-col gap-2.5 w-full md:flex-row md:items-center md:w-auto md:flex-1">
-                            <div className="relative w-full md:max-w-xs">
-                              <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
-                              <Input
-                                value={searchQuery}
-                                onChange={(e) => setSearchQuery(e.target.value)}
-                                placeholder="Buscar talento, cargo ou ID KAN..."
-                                className="w-full pl-9 h-9 text-xs"
-                              />
-                            </div>
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              onClick={() =>
-                                setDepartmentFilter(
-                                  departmentFilter === "Todos"
-                                    ? "Produto & Inovação"
-                                    : "Todos"
-                                )
-                              }
-                              className="w-full md:w-auto h-9 justify-center"
-                            >
-                              <Filter className="h-3.5 w-3.5" />
-                              {departmentFilter === "Todos"
-                                ? "Filtrar Departamento"
-                                : departmentFilter}
-                            </Button>
-                          </div>
-                          <span className="text-xs text-slate-400">
-                            Exibindo {Math.min(homeTalentosVisibleCount, filteredTalentos.length)} de{" "}
-                            {filteredTalentos.length} perfis sincronizados
-                          </span>
+                        <div className="grid grid-cols-3 gap-1 rounded-lg bg-slate-100/80 dark:bg-slate-900 p-0.5">
+                          {(
+                            [
+                              { id: "talentos", label: "Talentos" },
+                              { id: "equipes", label: "Equipes" },
+                              { id: "processos", label: "Processos" },
+                            ] as const
+                          ).map((tb) => {
+                            const active = homeUltimosTab === tb.id;
+                            return (
+                              <button
+                                key={tb.id}
+                                type="button"
+                                onClick={() => setHomeUltimosTab(tb.id)}
+                                className={`rounded-md py-1 text-[11px] font-semibold transition-all ${
+                                  active
+                                    ? "bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-2xs"
+                                    : "text-slate-500 hover:text-slate-800 dark:text-slate-400"
+                                }`}
+                              >
+                                {tb.label}
+                              </button>
+                            );
+                          })}
                         </div>
                       </CardHeader>
 
-                      <CardContent className="px-4 md:px-0 pb-4 md:pb-2">
-                        {/* MOBILE VIEW: Vertical Stacked Shadcn UI Cards (block md:hidden) */}
-                        <div className="block md:hidden space-y-3">
-                          {visibleHomeTalentos.map((t) => (
-                            <Card
-                              key={t.id}
-                              onClick={() => handleInspectTalento(t)}
-                              className="p-4 border-slate-200/90 dark:border-slate-800 hover:border-[#18345B]/40 transition-all cursor-pointer shadow-2xs"
-                            >
-                              <div className="flex items-start justify-between gap-3">
-                                <div className="flex items-center gap-3 min-w-0">
+                      <CardContent className="pt-0">
+                        {homeUltimosTab === "talentos" && (
+                          <div className="divide-y divide-slate-100 dark:divide-slate-800">
+                            {talentos.slice(0, 4).map((t) => (
+                              <button
+                                key={t.id}
+                                type="button"
+                                onClick={() => handleInspectTalento(t)}
+                                className="flex w-full items-center justify-between gap-2.5 py-2.5 text-left hover:bg-slate-50/80 dark:hover:bg-slate-900/50 rounded-lg px-1.5 -mx-1.5 transition-colors group"
+                              >
+                                <div className="flex items-center gap-2.5 min-w-0">
                                   <img
                                     src={t.avatar}
                                     alt={t.nome}
-                                    className="h-11 w-11 rounded-full object-cover ring-2 ring-[#18345B]/15 dark:ring-[#2563EB]/25 shrink-0"
+                                    className="h-8 w-8 rounded-full object-cover border border-slate-200 dark:border-slate-700 shrink-0"
                                   />
                                   <div className="min-w-0">
-                                    <div className="font-semibold text-sm text-slate-900 dark:text-slate-100 truncate">
+                                    <div className="text-xs font-bold text-slate-900 dark:text-white truncate group-hover:text-[#0284C7]">
                                       {t.nome}
                                     </div>
-                                    <div className="flex items-center gap-1.5 mt-0.5">
-                                      <span className="inline-flex items-center rounded bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-600 dark:text-slate-300">
-                                        ID KAN #{t.codigo}
-                                      </span>
-                                      <span className="text-[11px] text-slate-400 truncate">
-                                        • {t.cargo}
-                                      </span>
+                                    <div className="text-[11px] text-slate-400 truncate">
+                                      {t.profissao || t.cargo || "Especialista"}
                                     </div>
                                   </div>
                                 </div>
-
-                                <button
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    handleInspectTalento(t);
-                                  }}
-                                  className="rounded-lg p-1.5 text-slate-500 hover:bg-[#18345B]/10 hover:text-[#18345B] dark:hover:text-[#60A5FA] shrink-0"
-                                  title="Abrir Diagnóstico Comportamental"
-                                >
-                                  <Eye className="h-4 w-4" />
-                                </button>
-                              </div>
-
-                              <div className="mt-3 pt-2.5 border-t border-slate-100 dark:border-slate-800/80 flex flex-wrap items-center justify-between gap-2">
-                                <Badge
-                                  variant="secondary"
-                                  className="font-normal text-[10px]"
-                                >
-                                  {t.departamento}
-                                </Badge>
-                                <Badge
-                                  variant={
-                                    t.status === "Ativo"
-                                      ? "success"
-                                      : t.status === "Em Avaliação"
-                                      ? "orange"
-                                      : "purple"
-                                  }
-                                  className="text-[10px]"
-                                >
-                                  <span className="h-1.5 w-1.5 rounded-full bg-current" />
-                                  KAN {t.kan_nome} •{" "}
-                                  {t.perfil_dominante.split(" ")[0]}
-                                </Badge>
-                              </div>
-
-                              <div
-                                className="mt-2.5 pt-2.5 border-t border-slate-100 dark:border-slate-800/80 grid grid-cols-2 gap-2"
-                                onClick={(e) => e.stopPropagation()}
-                              >
-                                <Button
-                                  size="sm"
-                                  onClick={() => handleInspectTalento(t)}
-                                  className="h-8 text-xs gap-1"
-                                >
-                                  <Eye className="h-3.5 w-3.5 shrink-0" />
-                                  <span>Diagnóstico</span>
-                                </Button>
-                                <TalentProcessosButton
-                                  talentoNome={t.nome}
-                                  vagas={vagas}
-                                  onSelectProcesso={handleAnalisarProcesso}
-                                  className="w-full [&_button]:h-8"
-                                />
-                              </div>
-                            </Card>
-                          ))}
-                        </div>
-
-                        {/* DESKTOP VIEW: Shadcn UI Table (hidden md:block) */}
-                        <div className="hidden md:block">
-                          <Table>
-                            <TableHeader>
-                              <TableRow>
-                                <TableHead className="pl-6 pr-3 w-8">
-                                  <input
-                                    type="checkbox"
-                                    className="rounded border-slate-300"
-                                  />
-                                </TableHead>
-                                <TableHead>ID KAN</TableHead>
-                                <TableHead>Talento</TableHead>
-                                <TableHead>Cargo / Função</TableHead>
-                                <TableHead>Departamento</TableHead>
-                                <TableHead>Perfil KAN</TableHead>
-                                <TableHead className="pl-3 pr-6 text-right">
-                                  Ações
-                                </TableHead>
-                              </TableRow>
-                            </TableHeader>
-                            <TableBody>
-                              {visibleHomeTalentos.map((t) => (
-                                <TableRow key={t.id} className="group">
-                                  <TableCell className="pl-6 pr-3">
-                                    <input
-                                      type="checkbox"
-                                      className="rounded border-slate-300"
-                                    />
-                                  </TableCell>
-                                  <TableCell className="font-mono text-slate-500">
-                                    {t.codigo}
-                                  </TableCell>
-                                  <TableCell>
-                                    <div className="flex items-center gap-3">
-                                      <img
-                                        src={t.avatar}
-                                        alt={t.nome}
-                                        className="h-9 w-9 rounded-full object-cover ring-1 ring-slate-200 dark:ring-slate-700"
-                                      />
-                                      <div>
-                                        <div
-                                          onClick={() =>
-                                            handleInspectTalento(t)
-                                          }
-                                          className="font-semibold text-slate-900 dark:text-slate-100 hover:text-[#18345B] dark:hover:text-[#60A5FA] cursor-pointer"
-                                        >
-                                          {t.nome}
-                                        </div>
-                                        <div className="text-[11px] text-slate-400">
-                                          {t.email}
-                                        </div>
-                                      </div>
-                                    </div>
-                                  </TableCell>
-                                  <TableCell className="font-medium text-slate-700 dark:text-slate-300">
-                                    {t.cargo}
-                                  </TableCell>
-                                  <TableCell>
-                                    <Badge
-                                      variant="secondary"
-                                      className="font-normal"
-                                    >
-                                      {t.departamento}
-                                    </Badge>
-                                  </TableCell>
-                                  <TableCell>
-                                    <Badge
-                                      variant={
-                                        t.status === "Ativo"
-                                          ? "success"
-                                          : t.status === "Em Avaliação"
-                                          ? "orange"
-                                          : "purple"
-                                      }
-                                    >
-                                      <span className="h-1.5 w-1.5 rounded-full bg-current" />
-                                      KAN {t.kan_nome} •{" "}
-                                      {t.perfil_dominante.split(" ")[0]}
-                                    </Badge>
-                                  </TableCell>
-                                  <TableCell className="pl-3 pr-6 text-right">
-                                    <div className="inline-flex items-center gap-1">
-                                      <button
-                                        onClick={() => handleInspectTalento(t)}
-                                        className="rounded-lg p-1.5 text-slate-500 hover:bg-[#18345B]/10 hover:text-[#18345B] dark:hover:text-[#60A5FA] transition-colors"
-                                        title="Abrir Diagnóstico Comportamental"
-                                      >
-                                        <Eye className="h-4 w-4" />
-                                      </button>
-                                      <button
-                                        onClick={() =>
-                                          navigateTo("Talentos")
-                                        }
-                                        className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-                                        title="Editar Talento"
-                                      >
-                                        <MoreVertical className="h-4 w-4" />
-                                      </button>
-                                    </div>
-                                  </TableCell>
-                                </TableRow>
-                              ))}
-                            </TableBody>
-                          </Table>
-                        </div>
-
-                        {/* Botões de paginação: Carregar mais talentos (10), mostrar todos */}
-                        {homeTalentosVisibleCount < filteredTalentos.length && (
-                          <div className="flex flex-wrap items-center justify-center gap-3 pt-4 pb-2 border-t border-slate-100 dark:border-slate-800/80 mt-3">
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              onClick={() =>
-                                setHomeTalentosVisibleCount((prev) => prev + 10)
-                              }
-                            >
-                              Carregar mais talentos (+10)
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              onClick={() =>
-                                setHomeTalentosVisibleCount(filteredTalentos.length)
-                              }
-                            >
-                              Mostrar todos ({filteredTalentos.length})
-                            </Button>
-                          </div>
-                        )}
-                      </CardContent>
-                    </Card>
-                  </div>
-
-                  {/* RIGHT 4 COLUMNS */}
-                  <div className="xl:col-span-4 space-y-6">
-                    <Card className="p-4 space-y-3">
-                      <button
-                        onClick={() => navigateTo("Talentos")}
-                        className="flex w-full items-center justify-between rounded-xl border border-slate-200/80 dark:border-slate-800 p-3.5 hover:border-[#18345B]/40 hover:bg-slate-50/70 dark:hover:bg-slate-900/50 transition-all text-left"
-                      >
-                        <div className="flex items-center gap-3.5">
-                          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-500/10 text-emerald-600">
-                            <Users className="h-5 w-5" />
-                          </div>
-                          <div>
-                            <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">
-                              Cadastro de Talentos & OCR
-                            </div>
-                            <div className="text-[11px] text-slate-400">
-                              Leitura de RG/CNH com Gemini 2.5
-                            </div>
-                          </div>
-                        </div>
-                        <ChevronRight className="h-4 w-4 text-slate-400" />
-                      </button>
-
-                      <button
-                        onClick={() => navigateTo("Equipes")}
-                        className="flex w-full items-center justify-between rounded-xl border border-slate-200/80 dark:border-slate-800 p-3.5 hover:border-[#18345B]/40 hover:bg-slate-50/70 dark:hover:bg-slate-900/50 transition-all text-left"
-                      >
-                        <div className="flex items-center gap-3.5">
-                          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#2563EB]/15 text-[#18345B] dark:text-[#60A5FA]">
-                            <UsersRound className="h-5 w-5" />
-                          </div>
-                          <div>
-                            <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">
-                              Equipes & Triângulos Harmônicos
-                            </div>
-                            <div className="text-[11px] text-slate-400">
-                              Geometria no Plano KAN • {equipes.length} Equipes
-                            </div>
-                          </div>
-                        </div>
-                        <ChevronRight className="h-4 w-4 text-slate-400" />
-                      </button>
-                    </Card>
-
-                    {/* Active Selection Process */}
-                    <Card>
-                      <CardHeader className="pb-3">
-                        <div className="flex items-center justify-between">
-                          <CardTitle className="text-sm font-semibold">
-                            Comitê de Seleção em Destaque
-                          </CardTitle>
-                          <Badge variant="orange">Fit 94%</Badge>
-                        </div>
-                      </CardHeader>
-                      <CardContent className="space-y-4">
-                        {vagas[0] ? (
-                          <div>
-                            <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                              {vagas[0].nome_vaga} ({vagas[0].senioridade})
-                            </div>
-                            <div className="text-xs text-slate-400 mt-0.5">
-                              {vagas[0].departamento} •{" "}
-                              {vagas[0].candidatos_associados?.length || 0} Candidatos
-                              Associados
-                            </div>
-                          </div>
-                        ) : (
-                          <div>
-                            <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                              Nenhum processo seletivo criado
-                            </div>
-                            <div className="text-xs text-slate-400 mt-0.5">
-                              Cadastre sua primeira vaga para iniciar o matching KAN
-                            </div>
-                          </div>
-                        )}
-
-                        <div className="flex items-center gap-3">
-                          <div className="flex -space-x-2.5 overflow-hidden">
-                            {talentos.slice(0, 4).map((m) => (
-                              <img
-                                key={m.id}
-                                src={m.avatar}
-                                alt={m.nome}
-                                className="inline-block h-8 w-8 rounded-full ring-2 ring-white dark:ring-slate-900 object-cover"
-                              />
+                                <div className="flex items-center gap-1.5 shrink-0">
+                                  <span className="rounded bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 dark:text-slate-300">
+                                    {t.kan_nome}
+                                  </span>
+                                  <ArrowUpRight className="h-3.5 w-3.5 text-slate-300 group-hover:text-slate-600" />
+                                </div>
+                              </button>
                             ))}
+                            {talentos.length === 0 && (
+                              <p className="py-6 text-center text-xs text-slate-400">
+                                Nenhum talento cadastrado.
+                              </p>
+                            )}
                           </div>
-                          <span className="text-xs text-slate-500">
-                            Matching KAN + Triângulos
-                          </span>
-                        </div>
+                        )}
 
-                        <Button
-                          onClick={() =>
-                            navigateTo(vagas[0] ? "Processo seletivo" : "Vagas")
-                          }
-                          className="w-full bg-slate-950 hover:bg-[#18345B] dark:bg-[#2563EB] dark:hover:bg-[#1D4ED8] text-white font-semibold h-10 rounded-xl"
-                        >
-                          {vagas[0]
-                            ? "Analisar Processo Seletivo"
-                            : "Criar Primeiro Processo Seletivo"}
-                        </Button>
+                        {homeUltimosTab === "equipes" && (
+                          <div className="divide-y divide-slate-100 dark:divide-slate-800">
+                            {equipes.slice(0, 4).map((eq) => (
+                              <button
+                                key={eq.id}
+                                type="button"
+                                onClick={() => handleNavigateEquipe(eq.nome)}
+                                className="flex w-full items-center justify-between gap-2.5 py-2.5 text-left hover:bg-slate-50/80 dark:hover:bg-slate-900/50 rounded-lg px-1.5 -mx-1.5 transition-colors group"
+                              >
+                                <div className="flex items-center gap-2.5 min-w-0">
+                                  <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-100 dark:bg-slate-800 text-xs font-extrabold text-slate-700 dark:text-slate-200 shrink-0">
+                                    {eq.nome.charAt(0).toUpperCase()}
+                                  </div>
+                                  <div className="min-w-0">
+                                    <div className="text-xs font-bold text-slate-900 dark:text-white truncate group-hover:text-[#0284C7]">
+                                      {eq.nome}
+                                    </div>
+                                    <div className="text-[11px] text-slate-400 truncate">
+                                      {eq.membros.length} integrante(s) · {eq.departamento}
+                                    </div>
+                                  </div>
+                                </div>
+                                <ArrowUpRight className="h-3.5 w-3.5 text-slate-300 group-hover:text-slate-600 shrink-0" />
+                              </button>
+                            ))}
+                            {equipes.length === 0 && (
+                              <p className="py-6 text-center text-xs text-slate-400">
+                                Nenhuma equipe cadastrada.
+                              </p>
+                            )}
+                          </div>
+                        )}
+
+                        {homeUltimosTab === "processos" && (
+                          <div className="divide-y divide-slate-100 dark:divide-slate-800">
+                            {vagas.slice(0, 4).map((v) => (
+                              <button
+                                key={v.id}
+                                type="button"
+                                onClick={() => handleAnalisarProcesso(v.id)}
+                                className="flex w-full items-center justify-between gap-2.5 py-2.5 text-left hover:bg-slate-50/80 dark:hover:bg-slate-900/50 rounded-lg px-1.5 -mx-1.5 transition-colors group"
+                              >
+                                <div className="flex items-center gap-2.5 min-w-0">
+                                  <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-orange-50 dark:bg-orange-950/40 text-[#ea580c] shrink-0">
+                                    <Briefcase className="h-4 w-4" />
+                                  </div>
+                                  <div className="min-w-0">
+                                    <div className="text-xs font-bold text-slate-900 dark:text-white truncate group-hover:text-[#0284C7]">
+                                      {v.nome_vaga}
+                                    </div>
+                                    <div className="text-[11px] text-slate-400 truncate">
+                                      {v.departamento} · {v.candidatos_associados?.length || 0} shortlist
+                                    </div>
+                                  </div>
+                                </div>
+                                <ArrowUpRight className="h-3.5 w-3.5 text-slate-300 group-hover:text-slate-600 shrink-0" />
+                              </button>
+                            ))}
+                            {vagas.length === 0 && (
+                              <p className="py-6 text-center text-xs text-slate-400">
+                                Nenhum processo seletivo cadastrado.
+                              </p>
+                            )}
+                          </div>
+                        )}
                       </CardContent>
                     </Card>
 
@@ -2237,6 +2052,9 @@ export default function KantechApp() {
                     </Card>
                   </div>
                 </div>
+
+                {/* RODAPÉ DA HOME: BANNER ROTATIVO DE CITAÇÕES DE RH & ARTIGOS (KANTECH BLOG) */}
+                <HomeEditorialBanner />
               </>
             )}
 
